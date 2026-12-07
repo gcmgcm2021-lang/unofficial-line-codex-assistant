@@ -1,0 +1,526 @@
+#!/usr/bin/env node
+// 給 Codex（或任何腳本）用的非互動介面：透過正在執行的服務查聊天室、讀訊息、發訊息、監看新訊息。
+// 與網頁走同一個 /ws 與同樣的安全檢查（先 GET / 取瀏覽器 cookie），不直接碰 session.json。
+// 不送已讀回報：用這個工具讀訊息，對方不會看到「已讀」。
+//
+//   node scripts/agent.mjs chats [關鍵字]              列出聊天室（id、種類、未讀、名稱），依最近活動排序
+//   node scripts/agent.mjs history <chatId> [筆數]     讀最近的訊息（預設 20、最多 100），舊到新
+//   node scripts/agent.mjs send <chatId> --file <草稿檔> [--reply <messageId>] --preview
+//                                                     發送前的預覽：聊天室、種類、被回覆的訊息與草稿全文，外加確認碼；不送出、不刪檔
+//   node scripts/agent.mjs send <chatId> --file <草稿檔> [--reply <messageId>] --confirm <確認碼>
+//                                                     發送：聊天室、回覆對象與全文必須和產生確認碼的預覽完全相同，否則拒絕。
+//                                                     草稿檔內容原樣送出（只去掉結尾一個換行），不經命令列，shell 不會展開草稿內容
+//   node scripts/agent.mjs watch [--important]         持續輸出別人傳來的新訊息，一則一行；--important 只輸出私訊、@ 自己與 @全體
+//   node scripts/agent.mjs status                      LINE 是否已登入、帳號名稱、聊天室數
+//   node scripts/agent.mjs login <qr.txt|qr.png> [--dark-bg]
+//                                                     QR 登入：把 QR code 存成檔案（給手機掃），有 PIN 時印出，登入完成後結束。
+//                                                     .txt 是文字版（可直接貼在對話裡；--dark-bg 給深色背景用），其他副檔名存成 PNG 圖片
+//
+// 輸出是一行一筆的 JSON，方便程式處理；錯誤印在標準錯誤，結束碼非 0。
+import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, chmodSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createHash, createHmac, randomBytes } from "node:crypto";
+import { request } from "node:http";
+import { WebSocket } from "ws";
+import QRCode from "qrcode";
+import { loadConfig } from "../dist/config.js";
+
+// The QR image is a login credential while it is valid: keep every file this script writes private.
+process.umask(0o077);
+
+// Paths on the command line are relative to where this was run from; config.yaml is always the project's own.
+const invokedFrom = process.cwd();
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+process.chdir(root);
+const argPath = (path) => resolve(invokedFrom, path);
+
+const WAIT_MS = 15_000;
+const WILDCARD = { "0.0.0.0": "127.0.0.1", "::": "::1" };
+
+function fail(message) {
+  console.error(`錯誤：${message}`);
+  process.exit(1);
+}
+
+function authority(host, port) {
+  return `${host.includes(":") ? `[${host}]` : host}:${port}`;
+}
+
+function fetchCookie(connectHost, hostHeader, port) {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: connectHost, port, path: "/", headers: { Host: hostHeader }, timeout: WAIT_MS }, (response) => {
+      response.resume();
+      const cookie = response.headers["set-cookie"]?.[0]?.split(";")[0];
+      if (response.statusCode === 200 && cookie) resolve(cookie);
+      else reject(new Error(`服務拒絕了連線（${hostHeader}）：設定的位址或連接埠可能不是這個服務。`));
+    });
+    req.on("timeout", () => req.destroy(new Error("timeout")));
+    req.on("error", () => reject(new Error(`連不上服務（http://${hostHeader}）。雲端請先執行 sh scripts/codex-start.sh；本機請使用者在另一個終端機執行 ./linejs.sh start（它在前景常駐，不要在這裡跑）。`)));
+    req.end();
+  });
+}
+
+/** Opens /ws and resolves once the account is signed in, with every frame so far and a way to wait for more. */
+async function connect(server, { allowSignedOut = false } = {}) {
+  const connectHost = WILDCARD[server.host] ?? server.host;
+  const hostHeader = server.host in WILDCARD ? `localhost:${server.port}` : authority(server.host, server.port);
+  const cookie = await fetchCookie(connectHost, hostHeader, server.port);
+  const socket = new WebSocket(`ws://${authority(connectHost, server.port)}/ws`, { headers: { Host: hostHeader, Origin: `http://${hostHeader}`, Cookie: cookie } });
+  const listeners = new Set();
+  const state = { profile: undefined, channels: [], closed: false, listen: undefined };
+  socket.on("message", (data) => {
+    let frame;
+    try { frame = JSON.parse(data.toString()); } catch { return; }
+    if (frame.type === "auth:ready") state.profile = frame.profile;
+    if (frame.type === "status") state.listen = frame.state;
+    if (frame.type === "channels") state.channels = frame.channels;
+    if (frame.type === "channel") {
+      const index = state.channels.findIndex((channel) => channel.channelId === frame.channel.channelId);
+      if (index >= 0) state.channels[index] = frame.channel; else state.channels.push(frame.channel);
+    }
+    for (const listener of listeners) listener(frame);
+  });
+  socket.on("close", () => {
+    state.closed = true;
+    for (const listener of listeners) listener({ type: "__closed" });
+  });
+  socket.on("error", () => {});
+  const until = (match, ms = WAIT_MS) => new Promise((resolve, reject) => {
+    if (state.closed) { reject(new Error("與服務的連線中斷。")); return; }
+    const timer = setTimeout(() => { listeners.delete(listener); reject(new Error("等待服務回應逾時。")); }, ms);
+    const listener = (frame) => {
+      if (frame.type === "__closed") { clearTimeout(timer); listeners.delete(listener); reject(new Error("與服務的連線中斷。")); return; }
+      if (frame.type === "error" && match.requestId && frame.requestId === match.requestId) {
+        clearTimeout(timer); listeners.delete(listener); reject(Object.assign(new Error(`${frame.code}：${frame.message}`), { code: frame.code })); return;
+      }
+      if (match(frame)) { clearTimeout(timer); listeners.delete(listener); resolve(frame); }
+    };
+    listeners.add(listener);
+  });
+  // "restoring" comes first after a restart; wait for where it lands.
+  // "authenticating" means a QR login (maybe one we were stopped in the middle of) is still running on the service.
+  const readyOrIdle = until((frame) => frame.type === "auth:ready" || (frame.type === "auth:state" && ["idle", "error", "authenticating"].includes(frame.state)), 60_000);
+  readyOrIdle.catch(() => {}); // awaited below; if the socket never opens, its rejection must not crash the process
+  try {
+    await new Promise((resolve, reject) => {
+      socket.once("open", resolve);
+      socket.once("unexpected-response", () => reject(new Error("服務拒絕了 WebSocket 連線。")));
+      socket.once("error", () => reject(new Error("連不上服務的 WebSocket。")));
+    });
+  } catch (error) {
+    socket.terminate();
+    throw error;
+  }
+  const first = await readyOrIdle;
+  state.signedIn = first.type === "auth:ready";
+  state.loggingIn = first.type === "auth:state" && first.state === "authenticating";
+  if (state.loggingIn && !allowSignedOut) throw new Error("服務正在進行 QR 登入（可能是上一個沒完成的 login），約 3 分鐘內結束；結束後再試。");
+  if (!state.signedIn && !allowSignedOut) throw new Error("LINE 尚未登入。先執行 node scripts/agent.mjs login <qr.png>，把 QR code 給使用者用手機掃。");
+  // Right after sign-in the list can still be empty while LINE answers; wait a little for a real one (an account may have none).
+  if (state.signedIn && state.channels.length === 0) await until((frame) => frame.type === "channels" && frame.channels.length > 0, 15_000).catch(() => {});
+  if (state.closed) throw new Error("與服務的連線中斷。"); // closed while waiting: callers must not work on a dead connection
+  return {
+    state,
+    send: (frame) => {
+      // ws drops a frame sent on a closing socket without a word: refuse, so nothing is taken for sent that never left.
+      if (socket.readyState !== WebSocket.OPEN) throw Object.assign(new Error("與服務的連線中斷。"), { code: "NOT_CONNECTED" });
+      socket.send(JSON.stringify(frame));
+    },
+    until,
+    onFrame: (listener) => listeners.add(listener),
+    close: () => socket.close(),
+  };
+}
+
+let sequence = 0;
+const requestId = () => `agent-${process.pid}-${++sequence}`;
+
+/** One line per message: what a reader needs to understand and answer it. */
+function messageLine(message, channelName, me) {
+  return {
+    chatId: message.channelId,
+    chat: channelName,
+    ...(kindOf.get(message.channelId) ? { kind: kindOf.get(message.channelId) } : {}),
+    messageId: message.messageId,
+    at: new Date(message.createdAt).toISOString(),
+    from: message.senderName,
+    senderId: message.senderId,
+    ...(message.text !== undefined ? { text: message.text } : { type: message.contentType }),
+    ...(message.replyTo ? { replyTo: message.replyTo } : {}),
+    ...(message.mentions?.length ? { mentions: message.mentions.length } : {}),
+    ...(me && message.mentions?.some((mention) => mention.userId === me) ? { mentionsMe: true } : {}),
+    ...(message.mentions?.some((mention) => !mention.userId) ? { mentionsAll: true } : {}),
+    ...(message.unsent ? { unsent: true } : {}),
+    ...(message.decryptFailed ? { decryptFailed: true } : {}),
+  };
+}
+
+// The id this account has in a chat: its mid, except in OpenChat, where members see it as a member id ("p…").
+const memberIds = new Map();
+// Chat kinds by id, kept current from the service so each message line can say whether it is a private chat.
+const kindOf = new Map();
+function myIdIn(connection, chatId) {
+  const me = connection.state.profile?.userId;
+  if (connection.state.channels.find((channel) => channel.channelId === chatId)?.kind !== "square") return Promise.resolve(me);
+  if (!memberIds.has(chatId)) {
+    const id = requestId();
+    const waiting = connection.until(Object.assign((frame) => frame.type === "chat:membership" && frame.requestId === id, { requestId: id }), 30_000);
+    connection.send({ type: "chat:membership:get", requestId: id, chatId });
+    // A failed lookup (rate limit, LINE hiccup) is not remembered: the next message asks again.
+    memberIds.set(chatId, waiting.then((frame) => frame.memberId, () => { memberIds.delete(chatId); return undefined; }));
+  }
+  return memberIds.get(chatId);
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** Rejects once `ms` pass (never less than 1 ms), so a slow step cannot run a command past its time budget. */
+function within(promise, ms) {
+  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error("逾時")), Math.max(1, ms)))]);
+}
+
+/**
+ * Looks a few times through the chat's latest messages for one this account sent with exactly this text.
+ * Everything, reconnecting included, ends by `deadline`; with the connection and reply check before it, a send can take a few minutes at worst, so callers should allow 300 seconds (AGENTS.md).
+ */
+async function findSent(conn, chatId, text, since, deadline) {
+  for (const delay of [2_000, 5_000, 10_000]) {
+    await sleep(Math.min(delay, Math.max(0, deadline - Date.now())));
+    if (Date.now() >= deadline) break;
+    try {
+      // The send may have failed because the connection dropped: look through a fresh one.
+      if (conn.state.closed) conn = await within(connect(config.server), deadline - Date.now());
+      const me = await within(myIdIn(conn, chatId), Math.min(5_000, deadline - Date.now())).catch(() => undefined);
+      const id = requestId();
+      const waiting = conn.until(Object.assign((frame) => frame.type === "history" && frame.requestId === id, { requestId: id }), Math.max(1, Math.min(10_000, deadline - Date.now())));
+      conn.send({ type: "history:fetch", requestId: id, chatId, limit: 10 });
+      const page = await waiting;
+      const hit = page.messages.find((message) => (message.senderId === me || message.senderId === conn.state.profile?.userId)
+        && message.text === text && message.createdAt >= since - 5_000);
+      if (hit) return hit;
+    } catch {}
+  }
+  return undefined;
+}
+
+/**
+ * The QR as text, for pasting into a chat: two module rows per character with half blocks and a 4-module quiet zone.
+ * On a light background the dark modules are drawn; with darkBackground the light ones are, so it scans the same.
+ */
+function qrText(url, darkBackground = false) {
+  const { modules } = QRCode.create(url, { errorCorrectionLevel: "M" });
+  const size = modules.size;
+  const quiet = 4;
+  const ink = (row, col) => (row >= 0 && col >= 0 && row < size && col < size && modules.get(row, col) ? true : false) !== darkBackground;
+  const lines = [];
+  for (let row = -quiet; row < size + quiet; row += 2) {
+    let line = "";
+    for (let col = -quiet; col < size + quiet; col++) {
+      const top = ink(row, col);
+      const bottom = row + 1 < size + quiet && ink(row + 1, col);
+      line += top && bottom ? "█" : top ? "▀" : bottom ? "▄" : " ";
+    }
+    lines.push(line);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+// A QR file is a login credential while valid: never write through an existing file or link, and keep it 0600.
+function clearPath(file) {
+  try { lstatSync(file); unlinkSync(file); } catch (error) { if (error.code !== "ENOENT") throw error; }
+}
+
+// One preview, one send: a confirmation code works once, and only with the random secret its preview stored privately.
+const confirmDir = join(tmpdir(), `line-assistant-confirm-${process.getuid?.() ?? "user"}`);
+function privateConfirmDir() {
+  try { mkdirSync(confirmDir, { mode: 0o700 }); } catch (error) { if (error.code !== "EEXIST") throw error; }
+  const info = lstatSync(confirmDir);
+  if (!info.isDirectory() || (process.getuid && info.uid !== process.getuid()) || (process.platform !== "win32" && info.mode & 0o077)) fail(`${confirmDir} 不是自己私有的資料夾，拒絕使用。`);
+  // Previews nobody confirmed: forget them after a day.
+  for (const name of readdirSync(confirmDir)) {
+    try { if (Date.now() - statSync(join(confirmDir, name)).mtimeMs > 86_400_000) unlinkSync(join(confirmDir, name)); } catch {}
+  }
+  return confirmDir;
+}
+const contentOf = (chatId, replyTo, text) => JSON.stringify([chatId, replyTo ?? null, text]);
+function issueConfirm(chatId, replyTo, text) {
+  const secret = randomBytes(32).toString("hex");
+  const code = createHmac("sha256", secret).update(contentOf(chatId, replyTo, text)).digest("hex").slice(0, 16);
+  writeFileSync(join(privateConfirmDir(), code), secret, { mode: 0o600, flag: "wx" });
+  return code;
+}
+/** True only for a code a preview issued for exactly this content; the code is used up either way. */
+function redeemConfirm(code, chatId, replyTo, text) {
+  if (!/^[0-9a-f]{16}$/.test(code)) return false;
+  const file = join(privateConfirmDir(), code);
+  let secret;
+  try { secret = readFileSync(file, "utf8"); } catch { return false; }
+  try { unlinkSync(file); } catch {}
+  return createHmac("sha256", secret).update(contentOf(chatId, replyTo, text)).digest("hex").slice(0, 16) === code;
+}
+
+/** Reads a draft that must be our own private file in the temp folder; with `consume`, deletes it after reading. */
+function readDraft(draft, { consume }) {
+  let real;
+  try { real = realpathSync(argPath(draft)); } catch (error) { fail(`讀不到草稿檔：${error.message}`); }
+  // Drafts live in the temp folder; refusing anything else keeps a misled call from sending session.json or config.yaml.
+  const temps = [...new Set(["/tmp", tmpdir()].map((dir) => { try { return realpathSync(dir); } catch { return dir; } }))];
+  if (!temps.some((dir) => real.startsWith(dir + sep))) fail(`草稿檔要放在暫存資料夾（${temps.join("、")}）底下。`);
+  // In a shared /tmp another user could pre-create the file and read or swap the draft: only our own, unshared file counts.
+  const info = statSync(real);
+  if (!info.isFile() || info.nlink !== 1 || (process.getuid && info.uid !== process.getuid()) || (process.platform !== "win32" && info.mode & 0o002)) fail("草稿檔必須是自己擁有、其他人不能寫入、沒有其他連結的一般檔案。");
+  let text;
+  try { text = readFileSync(real, "utf8").replace(/\r?\n$/, ""); } catch (error) { fail(`讀不到草稿檔：${error.message}`); }
+  // Read once, then gone: a later send can never pick up this draft by mistake.
+  if (consume) { try { unlinkSync(real); } catch {} }
+  if (!text.trim()) fail("草稿檔是空的。");
+  return text;
+}
+
+/** Splits `--name value` options (and bare `--flag`s) from positional arguments. */
+function parseOptions(list, valued, flags) {
+  const options = {};
+  const positional = [];
+  for (let index = 0; index < list.length; index++) {
+    const arg = list[index];
+    if (valued.includes(arg)) {
+      const value = list[++index];
+      if (!value || value.startsWith("--")) fail(`${arg} 後面要接值。`);
+      options[arg.slice(2)] = value;
+    } else if (flags.includes(arg)) options[arg.slice(2)] = true;
+    else if (arg.startsWith("--")) fail(`不認得的選項 ${arg}。`);
+    else positional.push(arg);
+  }
+  return { options, positional };
+}
+
+function nameOf(state, chatId) {
+  return state.channels.find((channel) => channel.channelId === chatId)?.name ?? chatId;
+}
+
+function requireChat(state, chatId) {
+  if (!chatId) fail("缺少 chatId（先用 chats 查）。");
+  if (!state.channels.some((channel) => channel.channelId === chatId)) fail(`找不到聊天室 ${chatId}（先用 chats 查）。`);
+}
+
+const [command, ...args] = process.argv.slice(2);
+if (!["chats", "history", "send", "watch", "status", "login"].includes(command)) {
+  console.error("用法：node scripts/agent.mjs chats [關鍵字] | history <chatId> [筆數] | send <chatId> --file <草稿檔> [--reply <messageId>] (--preview | --confirm <確認碼>) | watch [--important] | status | login <qr.txt|qr.png> [--dark-bg]");
+  process.exit(2);
+}
+
+let config;
+try { config = await loadConfig(root); } catch { fail("無法讀取 config.yaml。"); }
+let connection;
+try { connection = await connect(config.server, { allowSignedOut: ["status", "login", "watch"].includes(command) }); } catch (error) { fail(error.message); }
+const { state } = connection;
+const refreshKinds = () => { for (const channel of state.channels) kindOf.set(channel.channelId, channel.kind); };
+refreshKinds();
+connection.onFrame((frame) => { if (frame.type === "channels" || frame.type === "channel") refreshKinds(); });
+
+try {
+  if (command === "status") {
+    console.log(JSON.stringify({
+      signedIn: state.signedIn, ...(state.loggingIn ? { loggingIn: true } : {}),
+      ...(state.profile ? { name: state.profile.displayName } : {}), chats: state.channels.length,
+      ...(state.signedIn && state.listen ? { lineConnection: state.listen } : {}),
+    }));
+  } else if (command === "login") {
+    const { options, positional } = parseOptions(args, [], ["--dark-bg"]);
+    if (!positional[0]) fail("缺少 QR 的輸出路徑，例如 login /tmp/line-qr.txt（文字版）或 login /tmp/line-qr.png（圖片）。");
+    const file = argPath(positional[0]);
+    const asText = file.toLowerCase().endsWith(".txt");
+    // Stopped from outside (kill, Ctrl+C, the task ending): the QR file must not outlive this process either.
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => { clearPath(file); process.exit(1); });
+    if (state.signedIn) {
+      console.log(JSON.stringify({ signedIn: true, name: state.profile?.displayName, note: "已經登入，不需要掃碼" }));
+    } else if (state.loggingIn) {
+      fail("服務上一個 QR 登入還在進行（例如上次 login 被中途停掉），約 3 分鐘後結束；之後再執行 login。");
+    } else {
+      // Output in the order LINE asked for it: writing a PNG takes a moment, and a PIN or the end must not overtake its QR.
+      let shown = Promise.resolve();
+      connection.onFrame((frame) => {
+        if (frame.type === "auth:qr") {
+          shown = shown.then(() => {
+            clearPath(file);
+            return asText
+              ? writeFileSync(file, qrText(frame.url, options["dark-bg"] === true), { flag: "wx", mode: 0o600 })
+              : QRCode.toFile(file, frame.url, { width: 480, margin: 2 });
+          }).then(() => {
+            chmodSync(file, 0o600);
+            console.log(JSON.stringify({ qr: file, note: "請用手機 LINE 掃描；約 3 分鐘內有效" }));
+          }, (error) => { clearPath(file); fail(`無法寫入 QR 檔：${error.message}`); });
+        }
+        if (frame.type === "auth:pin") {
+          const { code } = frame;
+          shown = shown.then(() => console.log(JSON.stringify({ pin: code, note: "請在手機 LINE 輸入這個 PIN" })));
+        }
+      });
+      connection.send({ type: "auth:start" });
+      const ready = await connection.until((frame) => frame.type === "auth:ready" || (frame.type === "auth:state" && frame.state === "error")
+        || (frame.type === "error" && frame.code === "LOGIN_UNAVAILABLE"), 300_000)
+        .catch((error) => { clearPath(file); fail(`${error.message} QR 檔已刪除；問使用者要不要重新執行 login。`); });
+      await shown;
+      // The QR is useless once login ends either way, and a credential until then: remove it now.
+      clearPath(file);
+      if (ready.type === "error") fail("服務目前無法開始登入（可能有另一個登入正在進行），約 3 分鐘後再試。");
+      if (ready.type !== "auth:ready") fail("登入失敗或逾時，QR 檔已刪除；問使用者要不要重新執行 login。");
+      console.log(JSON.stringify({ signedIn: true, name: ready.profile.displayName, note: "QR 檔已刪除" }));
+    }
+  } else if (command === "chats") {
+    const keyword = args.join(" ").trim().toLowerCase();
+    const list = state.channels
+      .filter((channel) => !keyword || channel.name.toLowerCase().includes(keyword))
+      .sort((a, b) => (b.lastMessageAt ?? 0) - (a.lastMessageAt ?? 0));
+    for (const channel of list) {
+      console.log(JSON.stringify({
+        chatId: channel.channelId, kind: channel.kind, name: channel.name,
+        ...(channel.unreadCount ? { unread: channel.unreadCount } : {}),
+        ...(channel.lastMessageAt ? { lastAt: new Date(channel.lastMessageAt).toISOString() } : {}),
+        ...(channel.lastMessage ? { last: channel.lastMessage.text?.slice(0, 60) ?? channel.lastMessage.contentType } : {}),
+      }));
+    }
+  } else if (command === "history") {
+    const [chatId, count] = args;
+    requireChat(state, chatId);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(count ?? "20", 10) || 20));
+    const id = requestId();
+    const waiting = connection.until(Object.assign((frame) => frame.type === "history" && frame.requestId === id, { requestId: id }), 60_000);
+    connection.send({ type: "history:fetch", requestId: id, chatId, limit });
+    const page = await waiting;
+    const name = nameOf(state, chatId);
+    const me = await myIdIn(connection, chatId);
+    for (const message of page.messages) console.log(JSON.stringify(messageLine(message, name, me)));
+  } else if (command === "send") {
+    const { options, positional } = parseOptions(args, ["--file", "--reply", "--confirm"], ["--preview"]);
+    const [chatId, ...extra] = positional;
+    const replyTo = options.reply;
+    // The text comes only from a file, never from the command line, so no shell ever parses the draft.
+    if (!chatId || extra.length || !options.file || (options.preview ? options.confirm : !options.confirm)) {
+      fail("用法：send <chatId> --file <草稿檔> [--reply <messageId>] --preview，使用者確認後再用 --confirm <確認碼> 送出。");
+    }
+    if (options.preview) {
+      const text = readDraft(options.file, { consume: false });
+      requireChat(state, chatId);
+      if (text.length > config.limits.textMaxLength) fail(`草稿有 ${text.length} 字，超過上限 ${config.limits.textMaxLength}；請縮短。`);
+      let replied;
+      if (replyTo) {
+        const id = requestId();
+        const waiting = connection.until(Object.assign((frame) => frame.type === "history" && frame.requestId === id, { requestId: id }), 60_000);
+        connection.send({ type: "history:fetch", requestId: id, chatId, limit: 100 });
+        const found = (await waiting).messages.find((message) => message.messageId === replyTo);
+        if (!found) fail(`在這個聊天室最近 100 則裡找不到要回覆的訊息 ${replyTo}。`);
+        replied = { messageId: replyTo, from: found.senderName, text: found.text?.slice(0, 80) ?? found.contentType };
+      }
+      console.log(JSON.stringify({
+        preview: true, chat: nameOf(state, chatId), kind: kindOf.get(chatId), chatId,
+        ...(replied ? { replyTo: replied } : {}), text, confirm: issueConfirm(chatId, replyTo, text),
+        note: "把 chat、kind、replyTo 與 text 原樣給使用者確認；確認後用同樣的參數加 --confirm <confirm> 送出（不要加 --preview）",
+      }));
+    } else {
+      requireChat(state, chatId); // before using up the draft and code, so an unknown chat can be retried as is
+      const text = readDraft(options.file, { consume: true });
+      if (!redeemConfirm(options.confirm, chatId, replyTo, text)) fail("確認碼無效：已經用過，或聊天室、回覆對象、草稿內容和預覽時不同。草稿檔已刪除，重新寫草稿並 --preview 給使用者確認。");
+      if (replyTo) {
+        // The service replies only to messages it holds in memory, and a restart (VM resume) empties it: show it the chat again.
+        const id = requestId();
+        const waiting = connection.until(Object.assign((frame) => frame.type === "history" && frame.requestId === id, { requestId: id }), 30_000);
+        connection.send({ type: "history:fetch", requestId: id, chatId, limit: 100 });
+        let page;
+        try { page = await waiting; } catch (error) {
+          console.log(JSON.stringify({ sent: false, chatId, chat: nameOf(state, chatId), replyTo, text, error: error.message, note: "送出前重讀聊天室失敗，沒有送出。告訴使用者，稍後從預覽重來" }));
+          process.exit(1);
+        }
+        if (!page.messages.some((message) => message.messageId === replyTo)) {
+          console.log(JSON.stringify({ sent: false, chatId, chat: nameOf(state, chatId), replyTo, text, note: "要回覆的訊息已不在這個聊天室最近 100 則裡，沒有送出。告訴使用者，問要不要改成不回覆直接送" }));
+          process.exit(1);
+        }
+      }
+      const id = requestId();
+      const waiting = connection.until(Object.assign((frame) => frame.type === "sent" && frame.requestId === id, { requestId: id }), 30_000);
+      waiting.catch(() => {});
+      try { connection.send({ type: "message:send", requestId: id, chatId, text, ...(replyTo ? { replyTo } : {}) }); } catch (error) {
+        console.log(JSON.stringify({ sent: false, chatId, chat: nameOf(state, chatId), ...(replyTo ? { replyTo } : {}), text, error: error.message, note: "與服務的連線在送出前就中斷，訊息沒有送出。告訴使用者，稍後從預覽重來" }));
+        process.exit(1);
+      }
+      const startedAt = Date.now();
+      const deadline = startedAt + 100_000; // checking for the message ends within 100 s of sending it
+      const result = { chatId, chat: nameOf(state, chatId), ...(replyTo ? { replyTo } : {}), text };
+      let sent;
+      try { sent = await waiting; } catch (error) {
+        // Refused before anything went to LINE: certainly not sent.
+        if (["INVALID_REQUEST", "UNKNOWN_CHAT", "RATE_LIMITED", "UPLOAD_EXPIRED"].includes(error.code)) {
+          console.log(JSON.stringify({ sent: false, ...result, error: error.message, note: "服務在送出前就拒絕了，訊息沒有送出。告訴使用者原因" }));
+          process.exit(1);
+        }
+        // The service keeps sending after we stop waiting, and LINE may have taken a message the service reports as failed:
+        // look for it before anyone thinks of sending it again.
+        const found = await findSent(connection, chatId, text, startedAt, deadline);
+        if (found) {
+          console.log(JSON.stringify({ sent: true, ...result, messageId: found.messageId, note: `${error.message} 但已在最近訊息中確認送出` }));
+          process.exit(0);
+        }
+        console.log(JSON.stringify({ sent: "unknown", ...result, error: error.message, note: "最近訊息裡沒找到這則：可能沒送出，也可能還在途中。不要自行重送；告訴使用者，由他決定" }));
+        process.exit(1);
+      }
+      console.log(JSON.stringify({ sent: true, ...result, messageId: sent.messageId }));
+    }
+  } else if (command === "watch") {
+    // Runs until stopped: when the service restarts (update, VM resume) it reconnects by itself.
+    const { options } = parseOptions(args, [], ["--important"]);
+    let current = connection;
+    // On stdout as well, so whatever relays the watch to the agent shows why it stopped or what LINE is doing.
+    const announce = (conn, extra) => {
+      if (!conn.state.signedIn) {
+        console.log(JSON.stringify({ signedIn: false, ...(conn.state.loggingIn ? { loggingIn: true } : {}), ...extra, note: conn.state.loggingIn ? "服務正在進行 QR 登入，約 3 分鐘後用 status 查，登入後再監看" : "LINE 已登出：照 AGENTS.md〈QR 登入〉重新登入後再監看" }));
+        process.exit(1);
+      }
+      const lineConnection = conn.state.listen && conn.state.listen !== "listening" ? { lineConnection: conn.state.listen } : {};
+      if (extra || lineConnection.lineConnection) console.log(JSON.stringify({ ...extra, ...lineConnection }));
+    };
+    announce(current);
+    for (;;) {
+      console.error(`監看中：${current.state.profile?.displayName ?? ""}（Ctrl+C 結束）`);
+      await new Promise((closed) => {
+        let queue = Promise.resolve(); // keeps lines in arrival order while an OpenChat member id is looked up
+        current.onFrame((frame) => {
+          if (frame.type === "__closed") { closed(); return; }
+          // LINE itself dropping (e.g. logged out by a newer session) leaves the service up but silent: say so.
+          // Through the same queue as messages, so lines come out in the order the service sent them.
+          const say = (line) => { queue = queue.then(() => console.log(JSON.stringify(line))); };
+          if (frame.type === "status") { say({ lineConnection: frame.state, at: new Date().toISOString() }); return; }
+          if (frame.type === "auth:state" && frame.state !== "ready") { say({ signedIn: false, state: frame.state, note: "LINE 已登出：照 AGENTS.md〈QR 登入〉重新登入" }); return; }
+          if (frame.type !== "message") return;
+          const { message } = frame;
+          const conn = current;
+          queue = queue.then(async () => {
+            // A slow OpenChat member lookup must not hold up every other chat's messages for long.
+            const me = await within(myIdIn(conn, message.channelId), 5_000).catch(() => undefined);
+            // Own messages (sent here, on the phone or by a bot) are not news.
+            if (message.senderId === me || message.senderId === conn.state.profile?.userId) return;
+            const line = messageLine(message, nameOf(conn.state, message.channelId), me);
+            // Important = private chats and messages that mention this account or everyone.
+            if (options.important && line.kind !== "user" && !line.mentionsMe && !line.mentionsAll) return;
+            console.log(JSON.stringify(line));
+          });
+        });
+        if (current.state.closed) closed(); // closed before the listener was there
+      });
+      console.error("與服務的連線中斷，重新連線中…");
+      memberIds.clear();
+      for (let attempt = 1; ; attempt++) {
+        await sleep(Math.min(30_000, attempt * 3_000));
+        try { current = await connect(config.server, { allowSignedOut: true }); break; } catch (error) { console.error(`重新連線失敗（${error.message}），稍後再試。`); }
+      }
+      announce(current, { reconnected: true, at: new Date().toISOString(), note: "中斷期間的新訊息不會補送；需要時用 history 查" });
+      for (const channel of current.state.channels) kindOf.set(channel.channelId, channel.kind);
+      current.onFrame((frame) => { if (frame.type === "channels" || frame.type === "channel") for (const channel of current.state.channels) kindOf.set(channel.channelId, channel.kind); });
+    }
+  }
+} catch (error) {
+  fail(error.message);
+} finally {
+  if (command !== "watch") connection.close();
+}

@@ -59,13 +59,6 @@ chat:
   # 可省略，預設 true。
   sendReadReceipts: true
 
-# 版本更新檢查。
-update:
-  # 啟動時與之後每 24 小時向 GitHub 查詢本專案最新的 Release 版本號（匿名 GET，不送任何憑證或 LINE 資料），
-  # 有新版就在網頁顯示提示。只通知、不下載也不執行任何東西；更新請自行執行 `npm run update`。
-  # 設為 false 完全停用對外查詢。可省略，預設 true。
-  check: true
-
 # 機器人 API：讓你自己的程式經 WebSocket 連到 ws://<host>:<port>/api/ws 收發訊息。預設關閉。
 # 啟用後，用 `npm run cli -- token` 產生 Token（明文寫入下方 api.token，並把本檔權限改為 0600），`token --revoke` 撤銷；也可以自己填（16～512 個可見 ASCII 字元，改完重啟服務）。
 # config.yaml 因此等同憑證：不要提交、分享或放進備份同步。

@@ -13,7 +13,7 @@ function digest(token: string): Buffer {
 }
 
 /**
- * The bot API token, kept in clear as `api.token` in config.yaml (小語's decision, 2026-10): the file is
+ * The bot API token, kept in clear as `api.token` in config.yaml: the file is
  * then a credential and is written 0600. Comparison stays constant-time.
  */
 export class ApiTokenStore {

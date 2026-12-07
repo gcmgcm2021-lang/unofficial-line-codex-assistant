@@ -1,9 +1,8 @@
-﻿# LINE.js 管理腳本（Windows PowerShell 5.1 / PowerShell 7）。在專案根目錄執行，也可從任何位置呼叫。
+﻿# 管理腳本（Windows PowerShell 5.1 / PowerShell 7）。在專案根目錄執行，也可從任何位置呼叫。
 #
 #   .\linejs.ps1 start            啟動服務（缺依賴或尚未建置時會先安裝、建置；前景執行，Ctrl+C 停止）
 #   .\linejs.ps1 stop             停止正在執行的服務
 #   .\linejs.ps1 restart          停止後重新啟動（沒有在執行時等同 start）
-#   .\linejs.ps1 update [選項]    更新到最新版（選項：--check 只檢查、--verify 要求 tag 簽章）
 #   .\linejs.ps1 login            登入：在終端機顯示 QR code（服務需已啟動）
 #   .\linejs.ps1 logout [--yes]   登出並清除本機登入資料（服務需已啟動）
 #   .\linejs.ps1 token [--yes] [--revoke]  重設機器人 API Token（寫入 config.yaml）；--revoke 撤銷（服務需已啟動）
@@ -17,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 
 function Show-Usage {
-    Get-Content -LiteralPath $PSCommandPath -TotalCount 13 | Select-Object -Skip 1 | ForEach-Object { $_ -replace '^# ?', '' }
+    Get-Content -LiteralPath $PSCommandPath -TotalCount 12 | Select-Object -Skip 1 | ForEach-Object { $_ -replace '^# ?', '' }
 }
 
 function Fail([string]$Message, [int]$Code = 1) {
@@ -90,10 +89,6 @@ switch ($command) {
         Test-Tools
         Invoke-Checked '停止服務' { node scripts/service.mjs stop }
         Start-LineJs
-    }
-    'update' {
-        Test-Tools
-        Invoke-Node (@('scripts/update.mjs') + $rest)
     }
     { $_ -in 'login', 'logout', 'token' } {
         # CLI 執行的是建置後的 dist/，所以同樣先確認已建置。

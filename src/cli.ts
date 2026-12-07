@@ -33,7 +33,7 @@ export const USAGE = `用法：npm run cli -- <指令> [--yes] [--revoke]
   --yes, -y   略過確認（非互動環境必須加上）
   --revoke    只與 token 搭配：撤銷 Token、不產生新的，機器人會立即斷線
 
-需要先啟動服務（npm start）。Token 會單獨印在標準輸出，其餘訊息印在標準錯誤，
+需要先啟動服務（./linejs.sh start）。Token 會單獨印在標準輸出，其餘訊息印在標準錯誤，
 所以可以這樣取用：LINEJS_TOKEN=$(npm run -s cli -- token --yes)`;
 
 class CliError extends Error {}
@@ -59,7 +59,7 @@ function fetchCookie(connectHost: string, hostHeader: string, port: number): Pro
     else reject(new CliError("服務拒絕了連線，請確認 config.yaml 的 server.host 與 server.port。"));
   });
   req.on("timeout", () => req.destroy(new Error("timeout")));
-  req.on("error", () => reject(new CliError(`連不上服務（http://${hostHeader}）。請先執行 npm start。`)));
+  req.on("error", () => reject(new CliError(`連不上服務（http://${hostHeader}）。請先執行 ./linejs.sh start。`)));
   req.end();
   return promise;
 }
@@ -95,7 +95,7 @@ class Connection {
     const opened = Promise.withResolvers<void>();
     socket.once("open", opened.resolve);
     socket.once("unexpected-response", () => opened.reject(new CliError("服務拒絕了連線，請確認 config.yaml 的 server.host 與 server.port。")));
-    socket.once("error", () => opened.reject(new CliError(`連不上服務（ws://${hostHeader}/ws）。請先執行 npm start。`)));
+    socket.once("error", () => opened.reject(new CliError(`連不上服務（ws://${hostHeader}/ws）。請先執行 ./linejs.sh start。`)));
     await opened.promise;
     const hello = (await connection.until((frame) => frame.type === "hello", WAIT_MS)) as Frame<"hello">;
     if (hello.protocol !== PROTOCOL_VERSION) throw new CliError("服務與 CLI 的通訊協定版本不同，請重新建置（npm run build）並重新啟動服務。");

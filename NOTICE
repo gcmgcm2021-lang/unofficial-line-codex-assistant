@@ -1,0 +1,27 @@
+Unofficial LINE Codex Assistant
+Copyright 2026 LightChang
+
+This product is a modified version of LINE.js
+(https://github.com/JS-PACKAGE/LINE.js), forked at commit dc5d634 and
+licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Changes from the original:
+- Removed the GitHub release update checker (src/update/), the
+  `npm run update` script, the `update:available` protocol frame, the
+  web release notice and the `update` section of config.yaml.
+- Removed the upstream GitHub Pages CNAME.
+- Renamed the project to Unofficial LINE Codex Assistant and the npm
+  package to `unofficial-line-codex-assistant`.
+- Upgraded ws to 8.23.1, vite to 6.4.6 and pinned undici to 7.30.3 to
+  clear high-severity npm audit advisories.
+- Fixed loading the channel list for accounts in more than 100 groups.
+- Added scripts/agent.mjs so a coding agent (Codex) can find chats, read
+  and send messages, watch for new ones and sign in with a QR code drawn
+  as text, without the web page.
+- Added OpenAI Codex cloud task support: a start script
+  (scripts/codex-start.sh) that installs, builds and starts the service,
+  restores the login from LINE_SESSION_B64 when set, operating rules in
+  AGENTS.md, and HTTPS proxy support for LINE connections
+  (src/net/proxy.ts).
+- Rewrote the documentation for users (README, docs/codex.md,
+  docs/reference.md) and removed the project plan (PLAN.md).

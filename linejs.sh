@@ -1,10 +1,9 @@
 #!/bin/sh
-# LINE.js 管理腳本（macOS / Linux）。在專案根目錄執行，也可從任何位置呼叫。
+# 管理腳本（macOS / Linux）。在專案根目錄執行，也可從任何位置呼叫。
 #
 #   ./linejs.sh start            啟動服務（缺依賴或尚未建置時會先安裝、建置；前景執行，Ctrl+C 停止）
 #   ./linejs.sh stop             停止正在執行的服務
 #   ./linejs.sh restart          停止後重新啟動（沒有在執行時等同 start）
-#   ./linejs.sh update [選項]    更新到最新版（選項：--check 只檢查、--verify 要求 tag 簽章）
 #   ./linejs.sh login            登入：在終端機顯示 QR code（服務需已啟動）
 #   ./linejs.sh logout [--yes]   登出並清除本機登入資料（服務需已啟動）
 #   ./linejs.sh token [--yes] [--revoke]  重設機器人 API Token（寫入 config.yaml）；--revoke 撤銷（服務需已啟動）
@@ -16,7 +15,7 @@ set -eu
 cd "$(dirname "$0")"
 
 usage() {
-  sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 die() {
@@ -86,10 +85,6 @@ case "$command" in
     need_node
     node scripts/service.mjs stop
     start_service
-    ;;
-  update)
-    need_node
-    exec node scripts/update.mjs "$@"
     ;;
   login | logout | token)
     run_cli "$command" "$@"

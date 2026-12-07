@@ -137,6 +137,8 @@ export interface LineProvider {
 const UNKNOWN_MEMBER = "成員";
 
 const FRIEND_BATCH = 100;
+/** LINE refuses getChats with more mids than this (INVALID_LENGTH, LIMIT=100). */
+const CHAT_BATCH = 100;
 const FRIEND_BATCH_CONCURRENCY = 3;
 const STICKER_TIMEOUT_MS = 10_000;
 const STICKER_MAX_BYTES = 2 * 1024 * 1024;
@@ -183,7 +185,7 @@ const QUIET_SQUARE_EVENTS: ReadonlySet<string> = new Set([
   "NOTIFIED_UPDATE_SQUARE_CHAT_STATUS", "13", "NOTIFICATION_MESSAGE", "29",
 ]);
 // Message take-backs, reactions and reply-thread counters in a watched chat's own stream: not member events,
-// and the thread counter arrives with every reply (小語's log).
+// and the thread counter arrives with every reply (observed in logs).
 const CHAT_STREAM_MESSAGE_EVENTS: ReadonlySet<string> = new Set([
   "NOTIFIED_DESTROY_MESSAGE", "5", "NOTIFIED_UPDATE_MESSAGE_STATUS", "46", "NOTIFIED_UPDATE_THREAD_ROOT_MESSAGE_STATUS", "60",
 ]);
@@ -248,7 +250,7 @@ interface SquareSummary {
   last?: { raw: LineSquareMessage; name?: string };
 }
 
-/** A watched OpenChat chat: linejs' own SquareChat.listen reads its event stream (小語's decision). */
+/** A watched OpenChat chat: linejs' own SquareChat.listen reads its event stream. */
 interface JoinWatch {
   client: Client;
   /** Ends this chat's listen loop (linejs checks it before each read). */
@@ -555,7 +557,7 @@ export class EvexLineProvider implements LineProvider {
   }
 
   /**
-   * 小語's decision, the way linejs is meant to be used: the chat object's "event" is registered, its member
+   * The way linejs is meant to be used: the chat object's "event" is registered, its member
    * list is read (linejs pages through all of it) as the profile cache, then listen() walks to the newest
    * event without emitting and reads the chat's stream every second. A failed start is retried with a new
    * chat object, since listen() refuses a second start on the same one. A change made between reading the
@@ -760,7 +762,7 @@ export class EvexLineProvider implements LineProvider {
 
   /**
    * The event carries only the member's current profile, never the old one or what changed, so the name and
-   * picture hash are compared with the cache (小語's guide). A member not in the cache only fills it; an event
+   * picture hash are compared with the cache. A member not in the cache only fills it; an event
    * no newer than the cached revision (LINE replays old ones) and one changing neither field are not news.
    */
   private memberUpdated(chatId: string, watch: JoinWatch, member: Partial<Record<"squareMemberMid" | "displayName" | "profileImageObsHash" | "role" | "revision" | "membershipState", unknown>> | undefined): void {
@@ -1984,12 +1986,27 @@ export class EvexLineProvider implements LineProvider {
     return friends;
   }
 
+  /**
+   * linejs' Client.fetchJoinedChats sends every joined mid in one getChats call, which LINE refuses past 100
+   * (INVALID_LENGTH), losing the whole list for accounts in many groups. Same calls, in batches.
+   */
+  private async fetchJoinedChats(client: Client): Promise<{ mid: string; name: string; raw: Awaited<ReturnType<Client["base"]["talk"]["getChats"]>>["chats"][number] }[]> {
+    const joined = await client.base.talk.getAllChatMids({ request: { withMemberChats: true }, syncReason: "INTERNAL" });
+    const mids = joined.memberChatMids ?? [];
+    const raws: Awaited<ReturnType<Client["base"]["talk"]["getChats"]>>["chats"] = [];
+    for (let start = 0; start < mids.length; start += CHAT_BATCH) {
+      const { chats } = await client.base.talk.getChats({ chatMids: mids.slice(start, start + CHAT_BATCH) });
+      raws.push(...(chats ?? []));
+    }
+    return raws.map((raw) => ({ mid: raw.chatMid, name: raw.chatName, raw }));
+  }
+
   async fetchChannels(options: FetchChannelsOptions = {}): Promise<Channel[]> {
     const client = this.client;
     if (!client || this.stopped) throw new Error("NOT_AUTHENTICATED");
     // Square access is optional (accounts without OpenChat must still list talk chats); all four start at once.
     const squaresLoading = Promise.allSettled([client.fetchJoinedSquares(), client.fetchJoinedSquareChats()]);
-    const [chats, friends] = await Promise.all([client.fetchJoinedChats(), this.fetchFriends(client)]);
+    const [chats, friends] = await Promise.all([this.fetchJoinedChats(client), this.fetchFriends(client)]);
     const [squares, squareChats] = await squaresLoading;
     const channels: Channel[] = [...friends];
     for (const chat of chats) {

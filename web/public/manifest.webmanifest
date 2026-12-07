@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "LINE.js",
-  "short_name": "LINE.js",
+  "name": "Unofficial LINE Codex Assistant",
+  "short_name": "LINE Assistant",
   "description": "本機 LINE 網頁客戶端",
   "lang": "zh-Hant",
   "dir": "ltr",

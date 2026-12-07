@@ -10,7 +10,6 @@ import { SlidingWindowLimiter } from "../limit.js";
 import type { MediaService } from "../media/service.js";
 import type { Channel, ChannelKind, JoinedMember, Message, Reactions, ReadPosition, SquareNote, UpdatedMember } from "../model/dto.js";
 import { noteFailureReason } from "../line/notes.js";
-import type { UpdateInfo } from "../update/checker.js";
 import { withMyReaction, type ChatStore } from "../model/store.js";
 import { PROTOCOL_VERSION, type ClientFrame, type ListenState, type ServerFrame } from "./protocol.js";
 import { parseChatRead, parseChatRequest, parseHistory, parseMemberRemove, parseMessageRequest, parseReact, parseSend, requestIdOf } from "./requests.js";
@@ -71,8 +70,6 @@ export interface Hub {
   handleChatsChanged(): void;
   /** LINE's own counts for an OpenChat chat changed: its list entry follows, here and on every page. */
   handleSquareStatus(chatId: string, counts: SquareChatCounts): void;
-  /** Announces (or clears) the newest known release to everyone connected and to later connections. */
-  setUpdate(info: UpdateInfo | undefined): void;
   close(): void;
 }
 
@@ -106,10 +103,6 @@ const GENERIC = {
   MESSAGE_DELETE_FAILED: "無法刪除這則訊息，請稍後重試。",
 } as const;
 
-function updateFrame(info: UpdateInfo): ServerFrame {
-  return { type: "update:available", version: info.version, current: info.current, url: info.url };
-}
-
 export function createHub(options: HubOptions): Hub {
   const { server, authorizeUpgrade, authorizeApiUpgrade, config, login, provider, store, media, serverVersion, apiTokens } = options;
   const wss = new WebSocketServer({ noServer: true, maxPayload: config.limits.frameMaxBytes });
@@ -121,7 +114,6 @@ export function createHub(options: HubOptions): Hub {
   let refreshing: { promise: Promise<void>; fresh: boolean } | undefined;
   // State can become ready again before an old LINE request settles; "ready" alone is not an account boundary.
   let generation = 0;
-  let update: UpdateInfo | undefined;
   let refreshTimer: NodeJS.Timeout | undefined;
   let listChangeTimer: NodeJS.Timeout | undefined;
   let lastListChange = 0;
@@ -847,9 +839,11 @@ export function createHub(options: HubOptions): Hub {
           if (botScope.has(chatId)) broadcastBots({ type: "chat:admin-token:changed", chatId });
         }
         pushChatAdminTokens(botWss.clients);
-      } catch {
+      } catch (error) {
         if (account !== generation) return;
-        console.error("CHANNELS_FAILED");
+        // Class name and LINE's short message (error codes, not chat content), so a failure can be traced.
+        const detail = error instanceof Error ? `${error.name.slice(0, 40)}: ${error.message.replace(/[\r\n]+/g, " ").slice(0, 200)}` : typeof error;
+        console.error(`CHANNELS_FAILED reason=${detail}`);
         broadcast({ type: "error", code: "CHANNELS_FAILED", message: GENERIC.CHANNELS_FAILED });
       } finally {
         if (account === generation && refreshing === entry) refreshing = undefined;
@@ -993,7 +987,6 @@ export function createHub(options: HubOptions): Hub {
     const sendLimiter = new SlidingWindowLimiter(config.limits.sendsPerSecond, 1000);
     const historyLimiter = new SlidingWindowLimiter(HISTORY_PER_SECOND, 1000);
     send(socket, { type: "hello", protocol: PROTOCOL_VERSION, serverVersion });
-    if (update) send(socket, updateFrame(update));
     send(socket, { type: "auth:state", state: login.state });
     send(socket, { type: "status", state: status });
     send(socket, apiState());
@@ -1146,10 +1139,6 @@ export function createHub(options: HubOptions): Hub {
     handleRead(chatId, position) {
       if (!store.hasChannel(chatId) || !rememberRead(chatId, position)) return;
       broadcast({ type: "read", chatId, positions: [position] });
-    },
-    setUpdate(info) {
-      update = info;
-      if (info) broadcast(updateFrame(info));
     },
     close() {
       for (const socket of replays.keys()) cancelReplay(socket);

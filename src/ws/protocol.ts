@@ -7,8 +7,6 @@ export const PROTOCOL_VERSION = 2;
 
 export type ServerFrame =
   | { type: "hello"; protocol: number; serverVersion: string; capabilities?: string[] }
-  /** A newer release exists on GitHub. Public information only; sent to every connection, signed in or not. */
-  | { type: "update:available"; version: string; current: string; url: string }
   | { type: "auth:state"; state: AuthState }
   | { type: "auth:qr"; url: string }
   | { type: "auth:pin"; code: string }

@@ -8,8 +8,8 @@ import { ApiTokenStore, protectConfig } from "./http/apiToken.js";
 import { createWebServer } from "./http/server.js";
 import { MediaService } from "./media/service.js";
 import { ChatStore } from "./model/store.js";
-import { UpdateChecker } from "./update/checker.js";
 import { createHub } from "./ws/hub.js";
+import { proxyFetch } from "./net/proxy.js";
 
 async function main(): Promise<void> {
   process.umask(0o077);
@@ -34,13 +34,13 @@ async function main(): Promise<void> {
     onSquareStatus: (chatId, counts) => hub.handleSquareStatus(chatId, counts),
     onReactions: (chatId, messageId, reactions) => hub.handleReactions(chatId, messageId, reactions),
     onMemberJoined: (chatId, member) => {
-      // 小語's decision: name and picture are logged. JSON quoting keeps a crafted name to one log line.
+      // Name and picture are logged by design. JSON quoting keeps a crafted name to one log line.
       // The hub's outcome is appended: joins are never replayed, so a bot that was offline misses it.
       const delivery = hub.handleMemberJoined(chatId, member);
       console.info(`LINE 社群成員加入：chat=${chatId} member=${member.userId} name=${JSON.stringify(member.displayName)} picture=${member.pictureUrl ?? "-"} ${delivery}`);
     },
     onMemberUpdated: (chatId, member) => {
-      // Logged like a join (小語's decision for joins): ids, name, picture and what changed.
+      // Logged like a join: ids, name, picture and what changed.
       const delivery = hub.handleMemberUpdated(chatId, member);
       console.info(`LINE 社群成員更新個人檔案：chat=${chatId} member=${member.userId} name=${JSON.stringify(member.displayName)} picture=${member.pictureUrl ?? "-"} changes=${member.changes.join(",")}${member.role ? ` role=${member.role}` : ""} ${delivery}`);
     },
@@ -54,7 +54,7 @@ async function main(): Promise<void> {
       console.error(code);
       if (code === "SESSION_WRITE_FAILED") login.fail();
     },
-  }, undefined, config.limits.downloadMaxBytes);
+  }, proxyFetch(), config.limits.downloadMaxBytes);
   const login = new LoginController(provider);
   const media = new MediaService(config.cache.mediaMaxBytes, provider);
   const apiTokens = new ApiTokenStore(resolve("config.yaml"), config.api.token);
@@ -90,20 +90,17 @@ async function main(): Promise<void> {
     // A newer instance may already own the file; only remove our own.
     if ((await readFile(pidPath, "utf8").catch(() => "")) === String(process.pid)) await rm(pidPath, { force: true });
   };
-  console.info(`LINE.js：http://${config.server.host}:${config.server.port}`);
+  console.info(`LINE Assistant：http://${config.server.host}:${config.server.port}`);
   if (!["127.0.0.1", "localhost", "::1"].includes(config.server.host)) {
     console.warn("警告：監聽位址不是本機迴路。能連到此位址的人都能開啟網頁並操作已登入的 LINE 帳號，請確認網路環境可信。");
   }
   if (config.api.enabled) console.info(`機器人 API：ws://${config.server.host}:${config.server.port}/api/ws（Token 以 npm run cli -- token 產生）`);
-  console.info("請使用次要帳號；QR 與 PIN 僅於網頁顯示。");
+  console.info("請使用次要帳號；QR 與 PIN 只送給發起登入的那個連線（網頁、CLI 或 scripts/agent.mjs）。");
   void login.restore();
-  const updates = config.update.check ? new UpdateChecker({ current: manifest.version, onUpdate: (info) => hub.setUpdate(info) }) : undefined;
-  updates?.start();
   let stopping = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
-    updates?.stop();
     hub.close();
     web.server.close();
     web.server.closeAllConnections();

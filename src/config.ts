@@ -12,7 +12,6 @@ export interface Config {
   history: { defaultLimit: number };
   cache: { messagesPerChannel: number; mediaMaxBytes: number };
   chat: { sendReadReceipts: boolean };
-  update: { check: boolean };
   /** Bot endpoint (/api/ws). Off unless enabled; `token` is the bot credential in clear (written by `npm run cli -- token` or by hand). */
   api: { enabled: boolean; chats: string[]; sendsPerMinute: number; token?: string };
   limits: {
@@ -72,9 +71,6 @@ export async function loadConfig(root = process.cwd()): Promise<Config> {
   // Optional section: configs written before it existed keep working with the default (on).
   const chat = data.chat === undefined ? {} : record(data.chat);
   if (chat.sendReadReceipts !== undefined && typeof chat.sendReadReceipts !== "boolean") throw new Error("CONFIG_INVALID");
-  // Optional section too; on by default. It only asks GitHub for the newest release number.
-  const update = data.update === undefined ? {} : record(data.update);
-  if (update.check !== undefined && typeof update.check !== "boolean") throw new Error("CONFIG_INVALID");
   // Optional and off by default: nothing listens for bots until the user opts in.
   const api = data.api === undefined ? {} : record(data.api);
   if (api.enabled !== undefined && typeof api.enabled !== "boolean") throw new Error("CONFIG_INVALID");
@@ -99,7 +95,6 @@ export async function loadConfig(root = process.cwd()): Promise<Config> {
       mediaMaxBytes: integer(cache.mediaMaxBytes, Number.MAX_SAFE_INTEGER),
     },
     chat: { sendReadReceipts: (chat.sendReadReceipts as boolean | undefined) ?? true },
-    update: { check: (update.check as boolean | undefined) ?? true },
     api: {
       enabled: apiEnabled,
       chats: apiEnabled ? [...new Set(api.chats as string[])] : [],

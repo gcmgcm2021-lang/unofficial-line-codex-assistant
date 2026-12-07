@@ -1597,9 +1597,6 @@ async function handle(frame: ServerFrame): Promise<void> {
       unseenBelow = 0;
       pinnedToBottom = true;
       return;
-    case "update:available":
-      notice.available(frame);
-      return;
     case "auth:state":
       applyAuthState(frame.state);
       return;
@@ -1838,7 +1835,7 @@ function connect(): void {
     closeAdminToken();
     adminTokenToggle.disabled = true;
     clearTimeout(pongTimer);
-    console.info("LINE.js 連線中斷", {
+    console.info("LINE Assistant 連線中斷", {
       at: new Date().toISOString(),
       cause,
       connectedForSeconds: opened ? Math.round((Date.now() - openedAt) / 1000) : 0,

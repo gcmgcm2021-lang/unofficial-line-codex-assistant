@@ -1426,28 +1426,6 @@ test("an OpenChat status event updates that chat's counts on every page without 
   assert.equal(env.provider.calls.length, fetches);
 });
 
-test("a newer release is announced to every client, including ones that connect later and are not signed in", async (t) => {
-  const { port, cookie, hub } = await start(t, { restore: false });
-  const headers = { Origin: `http://127.0.0.1:${port}`, Cookie: cookie };
-  const early = connect(port, headers);
-  t.after(() => early.socket.close());
-  await early.opened;
-  await early.until((frame) => frame.type === "auth:state");
-  assert.equal(early.frames.some((frame) => frame.type === "update:available"), false, "nothing to announce yet");
-
-  hub.setUpdate({ version: "0.2.0", current: "0.1.0", url: "https://github.com/JS-PACKAGE/LINE.js/releases/tag/v0.2.0", body: "never forwarded" });
-  const live = await early.until((frame) => frame.type === "update:available");
-  assert.deepEqual(live, { type: "update:available", version: "0.2.0", current: "0.1.0", url: "https://github.com/JS-PACKAGE/LINE.js/releases/tag/v0.2.0" });
-
-  const late = connect(port, headers);
-  t.after(() => late.socket.close());
-  await late.opened;
-  const replayed = await late.until((frame) => frame.type === "update:available");
-  assert.equal(replayed.version, "0.2.0");
-  assert.deepEqual(late.frames.slice(0, 2).map((frame) => frame.type), ["hello", "update:available"], "right after hello, before any account state");
-  assert.equal(late.frames.some((frame) => frame.type === "auth:qr" || frame.type === "auth:pin"), false);
-});
-
 // ---- Bot API (/api/ws) ----
 
 const OTHER = `c${"b".repeat(32)}`;
@@ -1550,7 +1528,7 @@ test("a bot sees its sign-in state and only the chats it is allowed, with no rep
   assert.deepEqual(bot.frames.slice(0, 3).map((frame) => frame.type), ["hello", "auth:state", "status"]);
   assert.deepEqual(bot.frames.find((frame) => frame.type === "auth:ready").profile, { userId: "u-me", displayName: "測試帳號" });
   assert.deepEqual(bot.frames.findLast((frame) => frame.type === "channels").channels.map((channel) => channel.channelId), [CHAT]);
-  assert.equal(bot.frames.some((frame) => frame.type === "message" || frame.type === "messages" || frame.type === "api:state" || frame.type === "update:available"), false);
+  assert.equal(bot.frames.some((frame) => frame.type === "message" || frame.type === "messages" || frame.type === "api:state"), false);
   env.hub.handleMessage({ messageId: "10", channelId: "c1", channelKind: "group", senderId: "u1", senderName: "小明", text: "別的群組", contentType: "NONE", createdAt: 2 }, "new");
   env.hub.handleMessage({ messageId: "11", channelId: CHAT, channelKind: "group", senderId: "u1", senderName: "小明", text: "指令", contentType: "NONE", createdAt: 3 }, "new");
   env.hub.handleMessage({ messageId: "11", channelId: CHAT, channelKind: "group", senderId: "u1", senderName: "小明", text: "指令（改）", contentType: "NONE", createdAt: 3 }, "edit");
@@ -2551,7 +2529,7 @@ test("cli reports a missing service and bad commands without a stack trace", asy
   const dead = { host: "127.0.0.1", port: await freePort() };
   const io = cliIo();
   assert.equal(await runCli(["token", "--yes"], io.api, dead), 1);
-  assert.match(io.err.join("\n"), /npm start/);
+  assert.match(io.err.join("\n"), /linejs\.sh start/);
   for (const args of [["bogus"], ["login", "extra"], ["token", "--force"], ["logout", "--revoke"]]) {
     const bad = cliIo();
     assert.equal(await runCli(args, bad.api, { host: "127.0.0.1", port: probe.port }), 2);

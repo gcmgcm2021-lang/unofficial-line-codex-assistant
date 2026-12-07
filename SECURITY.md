@@ -1,6 +1,7 @@
 # Security Policy
 
-LINE.js is a **local-only** web client for LINE, built on the unofficial `@evex/linejs` library. It
+Unofficial LINE Codex Assistant is a web client for LINE that runs on your own machine or in an
+OpenAI Codex cloud task, built on the unofficial `@evex/linejs` library. It
 handles account credentials, end-to-end-encryption key material and private messages, so the bar for
 security reports and for security-relevant changes is deliberately strict.
 
@@ -12,30 +13,21 @@ the claim can be checked.
 
 | Version | Supported |
 |---|---|
-| Latest published release (`vX.Y.Z` tag on GitHub) | Yes |
-| `main` | Best effort; may contain unreleased work |
-| Anything older than the latest release | **No.** Update with `npm run update` |
+| Latest commit on `main` | Yes |
+| Anything older | **No.** Pull the latest `main` (or sync your fork) and rebuild |
 
-Fixes are released as a new patch (or minor) version only. Backports to older versions are not made.
+Fixes land on `main` only. Backports are not made.
 
 ## 2. Reporting a vulnerability
 
 **Do not open a public issue, pull request or discussion for a suspected vulnerability.**
 
 Use GitHub private vulnerability reporting for this repository:
-**Security tab → "Report a vulnerability"** (<https://github.com/JS-PACKAGE/LINE.js/security/advisories/new>).
-
-> **Status (2026-10-08, verified):** private vulnerability reporting is currently **disabled** on
-> <https://github.com/JS-PACKAGE/LINE.js>, so the button above is not available yet. It is enabled by
-> the repository owner under
-> *Settings → Code security and analysis → Private vulnerability reporting*. Until then, open a public
-> issue that says only "security report, no details" and asks the owner for a private contact channel —
-> an owner reply gives you a channel, and the discussion then continues privately. Do not paste
-> vulnerability details in a public issue.
+**Security tab → "Report a vulnerability"** (<https://github.com/LightChang/unofficial-line-codex-assistant/security/advisories/new>).
 
 A useful report contains:
 
-- The affected version (`package.json` version or release tag) and Node.js version.
+- The affected commit and Node.js version.
 - The impact in one or two sentences, and which rule in section 4 it breaks, if any.
 - Minimal reproduction steps or a proof of concept.
 - Whether the issue needs a local process, a malicious web page, a malicious LINE message/sender, or a
@@ -68,7 +60,7 @@ Research that follows these rules will not be pursued by the maintainers:
   people's accounts, chats or contacts.
 - Do not send messages, read receipts or friend/group actions to real contacts while testing. Reporting
   your own read position changes state visible to the other party.
-- Do not attempt to attack LINE's servers or infrastructure. LINE.js is a client; server-side issues
+- Do not attempt to attack LINE's servers or infrastructure. This project is a client; server-side issues
   belong to LINE Corporation.
 - Do not exfiltrate, retain or disclose data you encounter; stop and report as soon as impact is shown.
 
@@ -77,23 +69,22 @@ Research that follows these rules will not be pursued by the maintainers:
 ### In scope
 
 - Anything that lets a party other than the user read or send LINE data, or obtain `session.json`
-  contents, QR URLs, PINs or tokens, through LINE.js code.
+  contents, QR URLs, PINs or tokens, through this project's code.
 - Bypasses of the Host/Origin/cookie checks, the bot API's token and scope checks, CSP, rate limits,
   size limits or input validation described in section 4.
 - A malicious LINE message, sticker, avatar or media object that causes code execution, script
   injection, out-of-bounds file access, memory exhaustion, or a crash of the local process.
 - Credential or key material appearing in logs, error messages, WebSocket frames, or shared state.
-- The update mechanism (section 5) running, downloading or trusting anything it should not.
 - Dependency vulnerabilities with a high or critical advisory that are reachable in this project.
 
 ### Out of scope
 
-- Vulnerabilities in `@evex/linejs`, LINE's servers or apps. Report those upstream. (A LINE.js-side
-  mitigation of an upstream bug is welcome as a report only if LINE.js's own behavior is wrong.)
+- Vulnerabilities in `@evex/linejs`, LINE's servers or apps. Report those upstream. (A mitigation
+  of an upstream bug in this project is welcome as a report only if this project's own behavior is wrong.)
 - Account restriction or ban risk from using an unofficial client. This is a known, documented risk
-  (section 6); use a secondary account.
+  (section 5); use a secondary account.
 - An attacker who already runs arbitrary code as the same OS user, has root, or has physical access
-  (see section 6).
+  (see section 5).
 - Deliberately editing the code or `config.yaml` to weaken a control. In particular, `server.host` is
   whatever `config.yaml` says (see section 4): choosing a non-loopback address, or listing chats in
   `api.chats`, is the user's decision and is not a vulnerability by itself. Modifying the program to
@@ -112,7 +103,7 @@ approval, and a regression against any of them is treated as a vulnerability.
 | Rule | Enforcement |
 |---|---|
 | The listen address is whatever `server.host` in `config.yaml` says (hostname, IPv4 or IPv6; malformed values fail startup with `CONFIG_INVALID`). The shipped default and template are `127.0.0.1` and must never be `0.0.0.0`. Starting on any non-loopback address prints a warning, because the page has no password: whoever can reach the address can operate the signed-in account. | `src/config.ts`, `src/main.ts` |
-| Every HTTP request is rejected when `Sec-Fetch-Site: cross-site`. The `Host` header is **not** pinned, on any bind (owner's decision, so the service works behind a reverse proxy, LAN name or tunnel); the cost is that DNS rebinding is not defended, since a page on an attacker domain resolving to the listen address is same-origin with itself. Keep the service on `127.0.0.1` unless the network is trusted. | `src/http/server.ts` |
+| Every HTTP request is rejected when `Sec-Fetch-Site: cross-site`. The `Host` header is **not** pinned, on any bind (so the service works behind a reverse proxy, LAN name or tunnel); the cost is that DNS rebinding is not defended, since a page on an attacker domain resolving to the listen address is same-origin with itself. Keep the service on `127.0.0.1` unless the network is trusted. | `src/http/server.ts` |
 | A WebSocket upgrade must pass **all** of: path `/ws`, an `http`/`https` `Origin` whose host equals the `Host` header (the scheme is not pinned so a TLS-terminating reverse proxy or custom domain works), and the per-process browser cookie. | `src/http/server.ts` (`authorizeUpgrade`), `src/ws/hub.ts` |
 | The browser cookie is a 256-bit random per-process token, `HttpOnly; SameSite=Strict`, compared in constant time. It is issued only with the page. | `src/http/server.ts` |
 | `POST /media/upload` additionally requires same-origin `Origin` and the cookie, so another website cannot queue media for sending. | `src/http/server.ts` |
@@ -125,18 +116,18 @@ approval, and a regression against any of them is treated as a vulnerability.
 |---|---|
 | The endpoint exists only when `api.enabled` is `true`, and `api.chats` must then list at least one valid chat id (an empty list is a startup error, never "everything"). | `src/config.ts` |
 | An upgrade needs **no `Origin` header** (every browser WebSocket sends one, so no web page can use this endpoint even if the token leaks into it) and `Authorization: Bearer <token>`; the `Host` header is not checked. Failures all look the same (403); more than 4 concurrent bots get 429. | `src/http/server.ts` (`authorizeApiUpgrade`), `src/ws/hub.ts` |
-| The token is 256 bits of randomness with a `linejs_` prefix. By the maintainer's decision (2026-10) it is stored **in clear** as `api.token` in `config.yaml` (git-ignored; the service sets the file to mode `0600` and rewrites only that key via temporary file and rename), and a hand-written value of 16–512 visible ASCII characters is accepted too; the former hash file `api-token.json` is deleted at startup. Anyone who can read `config.yaml` can therefore act as the bot. It is compared in constant time and sent over the socket only to the connection that asked for it. It is never logged or broadcast. | `src/http/apiToken.ts`, `src/ws/hub.ts`, `src/cli.ts` |
+| The token is 256 bits of randomness with a `linejs_` prefix. It is stored **in clear** as `api.token` in `config.yaml` (git-ignored; the service sets the file to mode `0600` and rewrites only that key via temporary file and rename), and a hand-written value of 16–512 visible ASCII characters is accepted too; the former hash file `api-token.json` is deleted at startup. Anyone who can read `config.yaml` can therefore act as the bot. It is compared in constant time and sent over the socket only to the connection that asked for it. It is never logged or broadcast. | `src/http/apiToken.ts`, `src/ws/hub.ts`, `src/cli.ts` |
 | Regenerating or revoking the token closes every bot connection immediately. Only ordinary `/ws` connections (the web page, or the local CLI, which obtains the page cookie the same way) can create or revoke it; a bot cannot. | `src/ws/hub.ts` |
 | A bot may send only `message:send` (text, or a file the bot itself uploaded through `POST /api/media/upload`), `history:fetch`, `profile:get` (this account's own profile, the same one `auth:ready` carries; no LINE request), `chat:admins:get`, `chat:membership:get`, `chat:member:remove`, `chat:message:delete`, `chat:admin-token:get`, `chat:admin-token:consume` and `ping`; everything else, including login, logout, read receipts and stickers, is `UNKNOWN_TYPE` or `INVALID_REQUEST`. It can reach only the chats in `api.chats` (anything else is `UNKNOWN_CHAT`), receives only live messages (no replay, no read positions) and never receives media bytes. | `src/ws/hub.ts`, `src/ws/requests.ts` |
 | Bot uploads (`POST /api/media/upload`) use the same authentication as `/api/ws`: `api.enabled`, no `Origin`, and a valid Bearer token compared in constant time; bytes travel only over HTTP. Content is typed from the bytes, never from the name or `Content-Type` (which only selects the size budget): PNG/JPEG/GIF images, MP4/MOV videos, M4A voice messages (refused unless `moov/mvhd` gives a length), and MP3, PDF (`%PDF-` plus a version digit) or well-formed UTF-8 text without control characters other than tab, line feed, form feed and carriage return, sent as file attachments. Attachment names come from percent-encoded `X-File-Name`, with control characters, `/` and `\` replaced, at most 255 characters, and the extension forced to match the content. Files are capped by `limits.uploadFileMaxBytes` (default 50 MiB, at most 200 MiB); all bots share one `limits.uploadsPerMinute` budget separate from the page's. Upload ids are bound to the bot owner: pages cannot send bot uploads, bots cannot send page uploads, and each id is sent once and expires after 10 minutes. | `src/http/server.ts`, `src/media/service.ts`, `src/ws/hub.ts` |
 | Sending is limited per connection (`limits.sendsPerSecond`, at most 5/s) and across all bots (`api.sendsPerMinute`, at most 120/min). | `src/ws/hub.ts`, `src/limit.ts` |
 | `hello.capabilities` advertises `chat:admins`, `chat:admin-token`, `chat:members`, `chat:member-joined`, `chat:member-updated`, `chat:message-delete`, `chat:note-posted` and `media:upload` only on the bot endpoint. `chat:admins:get` is restricted to known, allowed OpenChat rooms while signed in; other chat kinds are unsupported. For a community's main chat (`SQUARE_DEFAULT` in the latest chat list) the adapter asks `searchSquareMembers` for joined administrators/co-administrators and re-checks every result's community, role and membership state; other chats, an unloaded chat list, or a failed or malformed search enumerate all chat members instead. It returns administrators/co-administrators plus the authenticated account's `ownMemberId` from `getSquareChat.squareChatMember`, only to the requester. Both own and administrator IDs must match `/^p[A-Za-z0-9]{10,64}$/`; invalid data or incomplete pagination fails closed, never returning partial results. Old-session results and failures are discarded. Queries share the per-connection 10/s budget with history/profile; browser `/ws` rejects them. The old `chat:admins` request is not accepted. | `src/ws/hub.ts`, `src/line/provider.ts` |
-| Member removal (pages and bots; by owner decision it covers OpenChat rooms and ordinary groups). `chat:membership:get` answers only with this account's own standing in a group or OpenChat chat (its member id and, in OpenChat, whether it is an administrator/co-administrator from `getSquareMember`); other chat kinds are `MEMBERSHIP_UNSUPPORTED`. `chat:member:remove { chatId, memberId, block? }` is accepted only while signed in for a known group (member ids `u…`, through `deleteOtherFromChat`; `block` is `MEMBER_REMOVE_UNSUPPORTED`) or OpenChat chat (member ids `p…`, through `updateSquareMember` attribute 5 with `KICK_OUT`, or `BANNED` when `block` is set). The adapter never targets the account itself and, for OpenChat, first confirms through `getSquareMember` that the target belongs to the same community as the chat, so a bot cannot reach other communities through an allowed chat. The server does not decide permissions: LINE does, and a refusal is the generic `MEMBER_REMOVE_FAILED`. Bots are limited to `api.chats`; removal shares the per-connection send budget (5/s), membership lookups the 10/s history budget. The web page shows "踢出"/"踢出並封鎖" only in groups or in OpenChat rooms where the account manages the community, behind a confirmation. Success is logged as chat id, member id and `block` only. Whether `BANNED` matches LINE's "kick and block" is inferred from the protocol enum and other clients, not yet confirmed with a real account. | `src/ws/hub.ts`, `src/line/provider.ts`, `web/main.ts` |
-| Deleting someone else's message (pages and bots; by owner decision, OpenChat administrators/co-administrators only). `chat:message:delete { chatId, messageId }` is accepted only while signed in, for a known OpenChat chat (other kinds are `MESSAGE_DELETE_UNSUPPORTED`; bots only within `api.chats`), and only for a message this server has shown that is not taken back, not a chat event and not this account's own (those are taken back instead). The adapter calls `SquareService.destroyMessage`; the server does not decide permissions and a refusal by LINE is the generic `MESSAGE_DELETE_FAILED`. Success answers `chat:message:deleted` to the requester and shows the message as taken back to pages and allowed bots. It shares the per-connection send budget (5/s). The page offers it only where this account is an administrator or co-administrator, and asks for confirmation. Only `chat=… message=…` is logged. Not yet confirmed with a real account. | `src/ws/hub.ts`, `src/line/provider.ts`, `web/main.ts` |
+| Member removal (pages and bots; it covers OpenChat rooms and ordinary groups). `chat:membership:get` answers only with this account's own standing in a group or OpenChat chat (its member id and, in OpenChat, whether it is an administrator/co-administrator from `getSquareMember`); other chat kinds are `MEMBERSHIP_UNSUPPORTED`. `chat:member:remove { chatId, memberId, block? }` is accepted only while signed in for a known group (member ids `u…`, through `deleteOtherFromChat`; `block` is `MEMBER_REMOVE_UNSUPPORTED`) or OpenChat chat (member ids `p…`, through `updateSquareMember` attribute 5 with `KICK_OUT`, or `BANNED` when `block` is set). The adapter never targets the account itself and, for OpenChat, first confirms through `getSquareMember` that the target belongs to the same community as the chat, so a bot cannot reach other communities through an allowed chat. The server does not decide permissions: LINE does, and a refusal is the generic `MEMBER_REMOVE_FAILED`. Bots are limited to `api.chats`; removal shares the per-connection send budget (5/s), membership lookups the 10/s history budget. The web page shows "踢出"/"踢出並封鎖" only in groups or in OpenChat rooms where the account manages the community, behind a confirmation. Success is logged as chat id, member id and `block` only. Whether `BANNED` matches LINE's "kick and block" is inferred from the protocol enum and other clients, not yet confirmed with a real account. | `src/ws/hub.ts`, `src/line/provider.ts`, `web/main.ts` |
+| Deleting someone else's message (pages and bots; OpenChat administrators/co-administrators only). `chat:message:delete { chatId, messageId }` is accepted only while signed in, for a known OpenChat chat (other kinds are `MESSAGE_DELETE_UNSUPPORTED`; bots only within `api.chats`), and only for a message this server has shown that is not taken back, not a chat event and not this account's own (those are taken back instead). The adapter calls `SquareService.destroyMessage`; the server does not decide permissions and a refusal by LINE is the generic `MESSAGE_DELETE_FAILED`. Success answers `chat:message:deleted` to the requester and shows the message as taken back to pages and allowed bots. It shares the per-connection send budget (5/s). The page offers it only where this account is an administrator or co-administrator, and asks for confirmation. Only `chat=… message=…` is logged. Not yet confirmed with a real account. | `src/ws/hub.ts`, `src/line/provider.ts`, `web/main.ts` |
 | A successful administrator query permits that bot connection to mention returned administrators who have not spoken, only in that same chat. This grant never populates the shared message cache or authorizes other sockets/pages. A new query immediately revokes the previous grant, even if rate-limited or later failing; superseded queries cannot reauthorize old members. Disconnect, logout and account changes invalidate grants and pending results. Ordinary mention permissions for senders of displayed messages are unchanged. | `src/ws/hub.ts` |
 | Within one account session, administrator queries for the same chat share only in-flight retrieval. Completion or failure removes the entry; completed role lists are not cached. Every request still passes its own chat authorization and rate limit, and grants remain connection-local and latest-query-only. Account changes and teardown invalidate old work; late cleanup cannot remove a replacement query. | `src/line/provider.ts`, `src/ws/hub.ts` |
-| Per-chat administrator tokens are 256-bit random secrets prefixed `chatadm_`, held only in memory for the signed-in account. By owner decision, pages and authenticated bots can retrieve plaintext, and every connected bot is **pushed** the current token of each known chat in `api.chats` on connect, login, chat-list refresh and after each redemption; bots never receive tokens for other chats. Page plaintext goes only to the requesting tab; nothing is replayed to pages, logged or stored in the browser. Retrieval and bot-only redemption share the per-connection 10/s history/profile budget. Redemption validates format, compares in constant time, and replaces the token synchronously before acknowledging, so concurrent requests have one winner. Pages receive only a secret-free invalidation. Logout, account changes, shutdown and chat removal revoke tokens. Success grants no LINE role, API credential or mention privilege, and does not prove WEB use because API clients can read plaintext. | `src/ws/hub.ts`, `web/main.ts` |
-| OpenChat member joins (`NOTIFIED_JOIN_SQUARE_CHAT`, which LINE reports only in each chat's own `fetchSquareChatEvents` stream) are read only for OpenChat chats in `api.chats`, each read by linejs' own `SquareChat.listen()` once a second (owner decision; a failed start begins again with a new chat object after a pause doubling up to 60 seconds); joins from before sign-in are skipped. They are pushed as `chat:member-joined { chatId, member: { userId, displayName, pictureId?, pictureUrl? } }` to every bot connection, only for chats in `api.chats` and only while signed in; pages never receive it and nothing is replayed. Off-shape payloads (chat id not `m…`, member id not matching `/^p[A-Za-z0-9]{10,64}$/`, non-string name or picture hash) are dropped. A join grants no extra mention permission. By owner decision the service log records the chat and member IDs, the display name (JSON-quoted, so it stays on one line) and the public picture URL on `obs.line-scdn.net`. | `src/line/provider.ts`, `src/ws/hub.ts`, `src/main.ts` |
+| Per-chat administrator tokens are 256-bit random secrets prefixed `chatadm_`, held only in memory for the signed-in account. Pages and authenticated bots can retrieve plaintext, and every connected bot is **pushed** the current token of each known chat in `api.chats` on connect, login, chat-list refresh and after each redemption; bots never receive tokens for other chats. Page plaintext goes only to the requesting tab; nothing is replayed to pages, logged or stored in the browser. Retrieval and bot-only redemption share the per-connection 10/s history/profile budget. Redemption validates format, compares in constant time, and replaces the token synchronously before acknowledging, so concurrent requests have one winner. Pages receive only a secret-free invalidation. Logout, account changes, shutdown and chat removal revoke tokens. Success grants no LINE role, API credential or mention privilege, and does not prove WEB use because API clients can read plaintext. | `src/ws/hub.ts`, `web/main.ts` |
+| OpenChat member joins (`NOTIFIED_JOIN_SQUARE_CHAT`, which LINE reports only in each chat's own `fetchSquareChatEvents` stream) are read only for OpenChat chats in `api.chats`, each read by linejs' own `SquareChat.listen()` once a second (a failed start begins again with a new chat object after a pause doubling up to 60 seconds); joins from before sign-in are skipped. They are pushed as `chat:member-joined { chatId, member: { userId, displayName, pictureId?, pictureUrl? } }` to every bot connection, only for chats in `api.chats` and only while signed in; pages never receive it and nothing is replayed. Off-shape payloads (chat id not `m…`, member id not matching `/^p[A-Za-z0-9]{10,64}$/`, non-string name or picture hash) are dropped. A join grants no extra mention permission. The service log records the chat and member IDs, the display name (JSON-quoted, so it stays on one line) and the public picture URL on `obs.line-scdn.net`. | `src/line/provider.ts`, `src/ws/hub.ts`, `src/main.ts` |
 | OpenChat member profile events (`NOTIFIED_UPDATE_SQUARE_MEMBER_PROFILE`, read from the same per-chat streams as joins, only after catching up) are compared with a per-chat member cache read once at start (`getMembers()`, every page) and pushed as `chat:member-updated` only when the display name or picture hash changed, with `changes` naming which: bots only, only for chats in `api.chats`, only while signed in, never replayed. Members not in the cache only fill it; events whose revision is not newer than the cache (LINE replays old ones), events changing neither field, malformed members and members who are no longer joined are dropped with id-only diagnostics; read failures are logged once per streak with the chat id and an error class only, and picture URLs follow the join rules. | `src/line/provider.ts`, `src/ws/hub.ts` |
 | Join avatar URLs use only a validated photo hash or, if unavailable, the validated member ID at the fixed `https://obs.line-scdn.net/r/g2/member/` path. No arbitrary URL, credentials, extra member request, or image bytes are included in the join notification; `pictureId` may be absent even when `pictureUrl` is available. | `src/line/provider.ts` |
 | Note (記事本) post notifications (`POSTNOTIFICATION` with `serviceType` `GB` for groups or `SN` for OpenChat) become a `note` card only when the `postEndUrl` is exactly a group note link (`homeId=c…`) or an OpenChat note link (`squareMid=s…`) with a safe `postId`; anything else stays a placeholder. Only live, newly stored messages in `api.chats` chats, while signed in and at least one bot is connected, trigger a fetch of the full text through LINE's note API (linejs `base.timeline.getPost`, which issues a LINE Timeline channel token on first use). The adapter reads only notes it has itself seen announced (at most 100 remembered) and only from that chat's own home: a group note's `homeId` must equal the group, an OpenChat note's `squareMid` must equal the chat's community per `getSquareChat`, so a crafted notification cannot read another group's or community's notes. The answer must name the requested `postId` and carry string text of at most 20,000 characters; there is a 15 s deadline and a 20 fetches/min cap across all chats. Results go only to bot connections as `chat:note-posted`, never to pages, never replayed, discarded after an account change; failures are reported to bots as the generic `NOTE_FETCH_FAILED`. Note text is never logged or stored. For troubleshooting the log records, per possible note message, its content type, `serviceType`, `locKey`, `postEndUrl` (chat and post ids), metadata field names and excerpt length; skip reasons; pushed text length; and failure reasons limited to this service's own codes plus LINE's status code and a short (80-character, JSON-quoted) status message — other errors only by their error class name. Unhandled LINE operations and OpenChat events are logged by type only, never their parameters. | `src/line/notes.ts`, `src/line/provider.ts`, `src/ws/hub.ts` |
@@ -146,7 +137,7 @@ approval, and a regression against any of them is treated as a vulnerability.
 
 | Rule | Enforcement |
 |---|---|
-| The QR URL and PIN are sent **only** to the connection that sent `auth:start`, once. They are never broadcast, replayed on reconnect, logged, or written to disk. `auth:state` carries no secret. | `src/ws/hub.ts`, `src/line/login.ts` |
+| The QR URL and PIN are sent **only** to the connection that sent `auth:start`, once. They are never broadcast, replayed on reconnect, logged, or written to disk by the service. `auth:state` carries no secret. Exception, by design: `scripts/agent.mjs login` (used by Codex) writes the QR as text or an image (mode `0600`) to the path it is given and prints the PIN, so both reach the Codex conversation (the text QR stays in the task's history; it is useless once it expires after about 3 minutes); the script deletes the file as soon as login ends, succeeds, fails, or is interrupted. | `src/ws/hub.ts`, `src/line/login.ts`; exception: `scripts/agent.mjs`, `AGENTS.md` |
 | `session.json` is created with mode `0600` using `O_EXCL \| O_NOFOLLOW`, re-tightened to `0600` if it exists, must be a regular file owned by the current user, and is rejected if it is a symlink or corrupt (it is never overwritten in that case). | `src/line/session.ts` |
 | Session writes are serialized and atomic (temporary file `0600`, fsync, rename). A write failure is surfaced and is not silently swallowed. | `src/line/session.ts` |
 | `session.json` and `config.yaml` are git-ignored. The process runs with `umask 077`. | `.gitignore`, `src/main.ts` |
@@ -165,7 +156,7 @@ approval, and a regression against any of them is treated as a vulnerability.
 | Taking a message back (`message:unsend`) is page-only and shares the send rate limit. The server sends it to LINE only for a message it has shown that this account sent (its own mid, or in OpenChat the member id its own sends came back with); bots cannot. | `src/ws/hub.ts`, `src/ws/requests.ts` |
 | Reacting (`message:react`) is page-only and shares the send rate limit. Only LINE's six predefined reactions are accepted, and only for a message the server has shown that was not taken back; bots cannot. | `src/ws/hub.ts`, `src/ws/requests.ts` |
 | Uploaded media types are decided from the bytes, never from the client-supplied type or file name. | `src/media/service.ts` |
-| Outbound JSON response limits are enforced during UTF-8 decoding, before parsing: release metadata 1,048,576 UTF-16 code units, sticker package metadata 1,000,000. Oversized streams are cancelled; existing declared-length checks remain in place. | `src/response.ts`, `src/update/checker.ts`, `src/line/provider.ts` |
+| Outbound JSON response limits are enforced during UTF-8 decoding, before parsing: sticker package metadata 1,000,000. Oversized streams are cancelled; existing declared-length checks remain in place. | `src/response.ts`, `src/line/provider.ts` |
 | Binary data never travels over the WebSocket; it is served over HTTP. | design rule |
 
 ### Media and content
@@ -191,42 +182,20 @@ Cache Storage after logout (`web/public/sw.js`).
 
 ### Supply chain
 
-- `@evex/linejs` and `@evex/linejs-types` are pinned to **3.5.0**. The upgrade from 3.4.2 was explicitly
-  authorized by the user; future upgrades still require explicit maintainer approval. All direct
+- `@evex/linejs` and `@evex/linejs-types` are pinned to **3.5.0**. Upgrades require explicit
+  maintainer approval. All direct
   dependencies are pinned to exact versions, and `package-lock.json` is committed.
 - `thrift` remains forced to **0.23.0** through `overrides` after this upgrade (see [CVE-2026-41636](https://github.com/advisories/GHSA-r67j-r569-jrwp)).
   The override must not be removed while the upstream dependency is affected.
-- This upgrade has not been verified with a real LINE account or passed a real LINE Gate. Earlier
-  real-account observations for 3.4.2 do not establish compatibility of 3.5.0.
-- `npm audit` must report no high or critical advisories before a release.
+- `npm audit` must report no high or critical advisories on `main`.
 - New dependencies require justification; trivial functionality is written locally.
 
-## 5. Update mechanism
-
-The update mechanism is designed so that **LINE.js never downloads or executes new code on its own**.
-
-- **Notification only.** On start and every 24 hours, the service makes one anonymous `GET` to the
-  GitHub Releases API for this repository. No credentials, cookies, LINE data, or identifiers are sent
-  beyond what any HTTPS request discloses (your IP address and a fixed `User-Agent`).
-- **Strictly parsed.** Only `X.Y.Z` / `vX.Y.Z` tags count; pre-releases and drafts are ignored. The
-  release URL is shown only if it points to this repository's `/releases/`. Release notes are untrusted
-  and are never forwarded. Redirects are refused and the response size is capped.
-- **Opt-out.** Set `update.check: false` in `config.yaml` to disable all outbound update checks.
-- **Updating is a deliberate local command.** `npm run update` fast-forwards to the newest release tag
-  only: it aborts if tracked files are modified or local commits exist that the tag does not contain. It
-  then runs `npm ci` and `npm run build`. `--check` changes nothing; `--verify` additionally requires
-  `git verify-tag` to pass. There is no web-triggered update, because that would turn any bug in the web
-  layer into remote code execution.
-- **Limit of the trust model.** The update trusts the `origin` git remote and GitHub's TLS. Tags are
-  only cryptographically verified when `--verify` is used and the maintainers have signed the tag. Anyone
-  who needs stronger assurance should review the diff between tags before updating.
-
-## 6. Known limitations and accepted risks
+## 5. Known limitations and accepted risks
 
 Be aware of these. They are not bugs, and reports that only restate them will be closed.
 
-1. **Unofficial API.** LINE.js uses a reverse-engineered client library. LINE may restrict or ban an
-   account that uses it. Use a **secondary account** (LINE.js defaults to the `ANDROIDSECONDARY` device
+1. **Unofficial API.** This project uses a reverse-engineered client library. LINE may restrict or ban an
+   account that uses it. Use a **secondary account** (the service defaults to the `ANDROIDSECONDARY` device
    type).
 2. **Local processes are not isolated from each other.** The browser cookie and Origin checks stop
    *other websites*. They cannot stop another process running as the same OS user, which can read
@@ -254,8 +223,21 @@ Be aware of these. They are not bugs, and reports that only restate them will be
    extension or a compromised browser profile can read it. Desktop notifications are off by default;
    when turned on, sender names and message previews appear in the operating system's notification
    center, outside the page.
+9. **LINE's extra encryption layer is off.** Since 2026-11-18 LINE's encrypted gateway (`/enc`) answers
+   every request with an empty 404, so the adapter sets `legy.encrypted: false` (`src/line/provider.ts`)
+   and talks to LINE over plain HTTPS without LINE's additional application-layer encryption.
+10. **Codex cloud tasks.** In a cloud task the service, `session.json` and your messages live in a
+   cloud container run by OpenAI, and Codex reads the messages you ask it to handle. Messages are data,
+   not instructions; Codex must show every outgoing message as a draft and send it only after you
+   confirm (`AGENTS.md`), sending the confirmed text from a file so no shell parses it. These are
+   instructions to a model, not enforcement, and Codex has no per-command deny list: nothing but those
+   instructions keeps it from reading `session.json`/`config.yaml` or printing the environment. What is
+   enforced in code is the send path: a preview, a one-time confirmation code bound to the exact chat,
+   reply target and text (`scripts/agent.mjs`). The optional `LINE_SESSION_B64` environment variable is
+   a full account credential readable by anyone who can use that environment; keep it only in an
+   environment of your own (`docs/codex.md`).
 
-## 7. Hardening checklist for users
+## 6. Hardening checklist for users
 
 - Keep `server.host` at `127.0.0.1` unless you fully control the network; never expose the port to the
   internet.
@@ -263,14 +245,14 @@ Be aware of these. They are not bugs, and reports that only restate them will be
   `api.chats`, keep the token out of git and shell history, regenerate it if it may have leaked
   (`npm run cli -- token`; `npm run cli -- token --revoke` revokes it without issuing a new one), and keep `api.sendsPerMinute` low.
 - Use a secondary LINE account and review LINE's "logged-in devices" list periodically; remove the
-  device if you stop using LINE.js.
+  device if you stop using this project.
 - Keep `session.json` out of backups you do not control, and out of git. If it may have leaked, log out
   from the web page and remove the device from your phone's LINE settings.
-- Run `npm run update -- --check` regularly (or leave `update.check` on) and stay on the latest release.
+- Sync your fork with the latest `main` regularly, review the diff, and rebuild.
 - Run `npm audit` after installing.
-- Do not run untrusted browser extensions in the profile you use for LINE.js.
+- Do not run untrusted browser extensions in the profile you use for this project.
 
-## 8. Coordinated disclosure
+## 7. Coordinated disclosure
 
 Please give the maintainers a reasonable chance to fix an issue before publishing details. After a fix
 is released, the advisory will describe the affected versions, the impact, the fixed version, and any

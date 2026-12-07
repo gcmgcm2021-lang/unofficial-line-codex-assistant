@@ -144,7 +144,7 @@ function commandLine(pid) {
   return result.status === 0 ? result.stdout.trim() : "";
 }
 
-/** The pid of the running LINE.js service, or undefined. Stale files are cleaned up on the way. */
+/** The pid of the running service, or undefined. Stale files are cleaned up on the way. */
 async function runningPid() {
   const text = await readFile(PID_FILE, "utf8").catch(() => "");
   const pid = Number(text.trim());
