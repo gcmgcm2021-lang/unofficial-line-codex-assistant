@@ -12,11 +12,11 @@ Let Codex read and answer your LINE messages for you. Every message it wants to 
 
 ## Using it from Codex cloud
 
-**You need**: a computer with Chrome, a paid ChatGPT account (Plus or higher; the free plan has no Codex cloud tasks), and [Claude in Chrome](https://claude.com/claude-in-chrome) installed (it clicks through the setup screens for you). No GitHub account yet? No problem: you'll be walked through signing up.
+**You need**: a computer with Chrome, a paid ChatGPT account (Plus or higher; the free plan has no Codex cloud tasks), and the [ChatGPT desktop app](https://chatgpt.com/download) with the ChatGPT Chrome extension set up as in [this guide](https://help.openai.com/en/articles/20001277) (in the desktop app, Settings > Computer Use, install Chrome until it shows "Manage"); it clicks through the setup screens for you. No GitHub account yet? No problem: you'll be walked through signing up.
 
 **Why copy it to your own GitHub**: so you can change how Codex works for you, and decide for yourself when to update. When the author changes the code, nothing changes on your side until you click "Sync fork", so nothing gets swapped out behind your back. Your copy is public, but your LINE login and messages never go into it; they stay only on the cloud computer for that task.
 
-**1. Install**: paste this into Claude in Chrome.
+**1. Install**: in the ChatGPT desktop app, start a Work chat, type `@Chrome` and pick your Chrome, then paste this and send it.
 
 ```text
 Please install Unofficial LINE Codex Assistant for me. Tell me before every click that confirms something. Whenever an email, password, verification code, or "are you human" check comes up, stop and let me fill it in myself.
@@ -43,7 +43,7 @@ profile.line-scdn.net
 
 **After that**: start a new task at chatgpt.com/codex with the `line-assistant` environment. Each new task needs one QR scan. When there's a new version, click "Sync fork" on the copy in your GitHub.
 
-No Claude in Chrome, or want to set it up step by step yourself? See [this guide](docs/codex.md) (in Chinese).
+Rather not install the extension, or want to set it up step by step yourself? See [this guide](docs/codex.md) (in Chinese).
 
 ## How it works
 

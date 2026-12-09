@@ -12,11 +12,11 @@
 
 ## 用 Codex 雲端使用
 
-**準備**：一台電腦裝 Chrome、ChatGPT 付費帳號（Plus 以上，免費版沒有 Codex 雲端任務）、裝好 [Claude in Chrome](https://claude.com/claude-in-chrome)（用來幫你點設定畫面）。沒有 GitHub 帳號沒關係，安裝時會帶你申請。
+**準備**：一台電腦裝 Chrome、ChatGPT 付費帳號（Plus 以上，免費版沒有 Codex 雲端任務）、[ChatGPT 桌面版](https://chatgpt.com/download)，並照[這份說明](https://help.openai.com/zh-hant/articles/20001277)裝好 ChatGPT 的 Chrome 擴充功能（桌面版「設定 > Computer Use」選 Chrome 安裝，看到「Manage」就好），用來幫你點設定畫面。沒有 GitHub 帳號沒關係，安裝時會帶你申請。
 
 **為什麼要複製到自己的 GitHub**：這樣你可以自己調整 Codex 的做事規則，也能自己決定什麼時候更新。原作者改了程式，要等你按「Sync fork」才會換成新版，不會被偷偷換掉。複製出來的專案是公開的，不過 LINE 登入資料和訊息不會放進去，只留在當次任務的雲端主機上。
 
-**1. 安裝**：把下面這段貼給 Claude in Chrome。
+**1. 安裝**：在 ChatGPT 桌面版開一個 Work 對話，輸入 `@Chrome` 選你的 Chrome，再貼上下面這段送出。
 
 ```text
 幫我安裝 Unofficial LINE Codex Assistant。每次要按確認之前先跟我說；遇到要填 Email、密碼、驗證碼或真人驗證，就停下來讓我自己填。
@@ -43,7 +43,7 @@ profile.line-scdn.net
 
 **之後要用**：到 chatgpt.com/codex 用 `line-assistant` 環境開新任務就好。每開一個新任務都要重掃一次 QR 碼。有新版時，到 GitHub 上你複製的專案按「Sync fork」。
 
-沒有 Claude in Chrome、想自己一步步設定，看[這份說明](docs/codex.md)。
+不想裝擴充功能、想自己一步步設定，看[這份說明](docs/codex.md)。
 
 ## 運作架構
 
