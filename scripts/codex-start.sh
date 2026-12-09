@@ -26,6 +26,14 @@ has_token() {
 
 running() { node scripts/service.mjs running 2>/dev/null; }
 
+# Some cloud images leave npm's default cache folder unwritable, which fails npm ci: use a private one in /tmp then.
+npm_cache=$(npm config get cache 2>/dev/null)
+writable() { mkdir -p "$1" 2>/dev/null && touch "$1/.line-assistant-check" 2>/dev/null && rm -f "$1/.line-assistant-check"; }
+if ! writable "$npm_cache" || { [ -d "$npm_cache/_cacache" ] && ! writable "$npm_cache/_cacache"; }; then
+  export npm_config_cache="/tmp/line-assistant-npm-cache-$(id -u)"
+  log "npm cache ${npm_cache:-unset} not writable; using ${npm_config_cache}"
+fi
+
 session_b64_raw=${LINE_SESSION_B64:-}
 log "---- hook start pid=$$ env_len=${#session_b64_raw} session_bytes=$(wc -c 2>/dev/null < session.json || echo none)"
 

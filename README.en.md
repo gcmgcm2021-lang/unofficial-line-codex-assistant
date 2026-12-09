@@ -35,11 +35,11 @@ api.line.me
 obs.line-scdn.net
 stickershop.line-scdn.net
 profile.line-scdn.net
-6. Leave environment variables empty. Save, then click "Publish" to publish the environment.
-7. Start a new task with the line-assistant environment and send "Set up LINE for me". Once Codex starts working you're done; I'll take it from there.
+6. Leave environment variables empty. Add 3789 under HTTP Previews (used later to open the login page). Save, then click "Publish" to publish the environment.
+7. Start a new task with the line-assistant environment and send "Please set up LINE for me by following this project's AGENTS.md". Once Codex starts working you're done; I'll take it from there.
 ```
 
-**2. Log in to LINE**: Codex pastes a QR code drawn in text into its reply. Scan the one on your **computer screen** with LINE on your phone (a screenshot won't work). Reply "scanned" when done; if a PIN is needed, Codex tells you. We suggest doing the [safety check](#safety-check) before you scan.
+**2. Log in to LINE**: as Codex tells you, on your computer open the **3789** page from the task's **HTTP Previews**, click the button that generates a login QR code, and scan the QR on your **computer screen** with LINE on your phone (a screenshot won't work). If a PIN is needed, it shows on that page. When you're logged in, tell Codex "done". We suggest doing the [safety check](#safety-check) before you scan.
 
 **After that**: start a new task at chatgpt.com/codex with the `line-assistant` environment. Each new task needs one QR scan. When there's a new version, click "Sync fork" on the copy in your GitHub.
 

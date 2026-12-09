@@ -232,6 +232,21 @@ test("behind a TLS-terminating proxy an https Origin for the same host gets in, 
   }
 });
 
+test("behind a proxy that rewrites Host, an Origin equal to X-Forwarded-Host gets in; the cookie is still required", async (t) => {
+  const { port, cookie } = await start(t);
+  const viaPreview = (headers) => connect(port, { Host: "127.0.0.1:3789", "X-Forwarded-Host": "abc123.preview.example", ...headers });
+  const accepted = viaPreview({ Origin: "https://abc123.preview.example", Cookie: cookie });
+  t.after(() => accepted.socket.close());
+  await accepted.opened;
+  for (const headers of [
+    { Origin: "https://abc123.preview.example" },
+    { Origin: "https://evil.example", Cookie: cookie },
+    { Origin: "https://abc123.preview.example.evil.example", Cookie: cookie },
+  ]) {
+    await assert.rejects(viaPreview(headers).opened, (error) => error.status === 403, JSON.stringify(headers));
+  }
+});
+
 test("a restored session receives ready state, profile, channels and cached messages on connect", async (t) => {
   const { port, cookie, login, hub } = await start(t);
   await login.restore();

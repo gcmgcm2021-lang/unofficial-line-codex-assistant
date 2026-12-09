@@ -1,6 +1,6 @@
 # 代使用者操作 LINE（Codex 雲端任務與本機）
 
-使用者要你查 LINE、讀訊息、擬回覆時照這一節做；改程式碼時照後面的〈工程規範〉。
+這個專案就是使用者的 LINE 助理。使用者提到 LINE（設定、登入、看訊息、回訊息）時，指的都是用這個專案操作他的帳號，不是安裝 LINE App 或設定手機：直接照這一節做，不要反問是哪一種 LINE。改程式碼時照後面的〈工程規範〉。
 
 ## 每個任務先做
 
@@ -23,7 +23,7 @@
 | `history <chatId> [筆數]` | 讀最近訊息（預設 20、最多 100），舊到新 |
 | `send <chatId> --file <草稿檔> [--reply <messageId>] --preview` | 發送前的預覽：聊天室、`kind`、被回覆的訊息、草稿全文與確認碼 `confirm`；不送出 |
 | `send <chatId> --file <草稿檔> [--reply <messageId>] --confirm <confirm>` | 送出；聊天室、回覆對象與全文必須和預覽一模一樣，否則拒絕。輸出 `sent` 與實際送出的 `text` |
-| `login <qr.txt>` | QR 登入：文字版 QR 存到指定路徑（權限 600），有 PIN 時印出；結束、失敗或被中斷時自己刪檔 |
+| `login <qr.txt>` | 備用的 QR 登入（平常用網頁，見〈QR 登入〉）：文字版 QR 存到指定路徑（權限 600），有 PIN 時印出；結束、失敗或被中斷時自己刪檔 |
 
 `watch` 是給能長時間監看的環境用的；Codex 任務不要用它，改用 `chats` 看未讀。
 
@@ -42,22 +42,22 @@
 
 ## QR 登入
 
-1. 在背景啟動登入，再等 QR 出現（最多約 30 秒）：
+用服務自己的網頁登入，QR 會是正常的圖片。**不要把 QR 打字貼進回覆**：回覆的排版會讓文字畫的 QR 掃不出來。
+
+1. 確認服務在跑（`node scripts/agent.mjs status` 有回應；沒有就再跑一次 `sh scripts/codex-start.sh`）。
+2. 告訴使用者（一次講完，然後結束這次回覆等他）：
+   - 在**電腦**上，從這個任務的 **HTTP Previews** 打開 **3789** 埠的連結（只有他自己打得開）。清單裡沒有 3789 時：編輯這個任務的環境設定，在 HTTP Previews 加入 `3789`，按 Enter，再按 Apply → Apply to this chat。
+   - 在打開的網頁按「產生登入 QR code」，用手機 LINE 掃電腦螢幕上的 QR（手機截圖或從相簿選圖 LINE 不接受）；手機要 PIN 時，PIN 就顯示在那個網頁上。QR 約 3 分鐘有效，過期在網頁上重按即可。
+   - 登入好了回「登入好了」；網頁打不開或按了沒反應也回來說。
+3. 使用者回覆後：`node scripts/agent.mjs status`。
+   - `signedIn: true` → 登入完成，接著處理使用者原本的要求。
+   - 還沒登入、網頁打不開或沒反應 → `tail -30 linejs.log`。有 `WS_UPGRADE_REFUSED` 那一行就原樣告訴使用者（它只含主機名與有無 cookie，沒有憑證），請他回報給維護者；然後改用第 4 步。
+4. 備用（HTTP Previews 不能用時）：
    ```sh
    rm -f /tmp/line-login.log; nohup node scripts/agent.mjs login /tmp/line-qr.txt > /tmp/line-login.log 2>&1 &
-   for i in $(seq 30); do grep -q '"qr"' /tmp/line-login.log && break; sleep 1; done; cat /tmp/line-login.log
+   for i in $(seq 30); do grep -q '"qr"' /tmp/line-login.log && break; sleep 1; done; cat /tmp/line-login.log; cat /tmp/line-qr.txt
    ```
-2. 輸出有 `qr` → `cat /tmp/line-qr.txt`，把內容**一個字元都不改**放進回覆的 code block（前後用三個反引號），並說明：
-   - 在**電腦**上看這則回覆，用手機 LINE 掃電腦螢幕上的 QR；手機截圖或從相簿選圖 LINE 不接受。QR 約 3 分鐘有效。
-   - 掃完後在這裡回「掃好了」；如果手機要求輸入 PIN，也回來說一聲。
-   - code block 是深色底而掃不到時，告訴我，我改產生深色底用的 QR。
-   然後結束這次回覆、等使用者。
-3. 使用者回覆後：`cat /tmp/line-login.log`。
-   - 有 `pin` → 把 PIN 告訴使用者在手機輸入，結束回覆等他；之後再看一次記錄。
-   - 有 `signedIn: true` → 登入完成（QR 檔 agent.mjs 已刪），接著處理使用者原本的要求。
-   - 有錯誤、或沒有新進度且 `pgrep -f "agent.mjs login"` 找不到程序 → 登入程序已結束或被中止：告訴使用者，問要不要重新產生 QR（從第 1 步重來）。
-   - 深色底重產：先 `pkill -f "agent.mjs login"`，等約 3 分鐘後（服務上一個登入結束才能再開始）照第 1 步執行，但把 `login /tmp/line-qr.txt` 改成 `login /tmp/line-qr.txt --dark-bg`。
-4. 使用者也可以改用網頁登入：如果這個環境提供 HTTP Previews，請使用者用它打開 3789 埠，在網頁按「產生登入 QR code」用手機掃，PIN 會顯示在網頁上。
+   QR 只會出現在這個指令的**輸出**裡（等寬字型）。不要把它抄進回覆；告訴使用者在電腦上展開任務紀錄裡這一步的輸出來掃，掃完回「掃好了」，再用 `cat /tmp/line-login.log` 看結果：有 `pin` 就把 PIN 告訴他，有 `signedIn: true` 就完成；登入程序已結束（`pgrep -f "agent.mjs login"` 找不到）而沒有成功，就問要不要重來。
 
 新任務登入後，舊任務的登入可能被 LINE 登出，這是預期行為。
 
@@ -148,7 +148,7 @@ npm run cli -- login|logout|token
 1. 監聽位址以 `config.yaml` 為準（不強制 127.0.0.1，可設主機名稱、IPv4、IPv6），**預設值與範本維持 `127.0.0.1`，不得改成 `0.0.0.0`**。非本機迴路位址啟動時須印警告；網頁無帳號密碼，改 host 等於把已登入帳號開放給該網路。**不檢查 `Host` 標頭**（不論監聽位址，任何 IP／網域皆可連入；代價是不防 DNS rebinding），其餘 Origin／cookie／Token／`Sec-Fetch-Site: cross-site` 檢查不變。
 2. QR URL 與 PIN **一次性顯示、不入日誌、不落盤**。例外：`scripts/agent.mjs login` 依設計把 QR 存成指定路徑的文字檔或圖片（權限 600）並印出 PIN，供 Codex 轉給使用者；agent.mjs 在登入結束、失敗或被中斷時自行刪除。
 3. `session.json` 含憑證與 E2EE key material：chmod **600**、列入 `.gitignore`、不入日誌、不分享。
-4. 網頁 WS 升級須 `Origin`（`http`／`https`，後者供 TLS 反向代理／自訂網域）的主機部分等於 `Host` 標頭並帶瀏覽器 cookie；其餘來源拒絕升級。
+4. 網頁 WS 升級須 `Origin`（`http`／`https`，後者供 TLS 反向代理／自訂網域）的主機部分等於 `Host` 標頭（或改寫 Host 的代理所附 `X-Forwarded-Host` 的第一個值，例如 Codex 的 HTTP Previews）並帶瀏覽器 cookie；其餘來源拒絕升級。
 5. 每連線頻率限制：`message:send` ≤ 5/秒（收回 `message:unsend` 共用此額度，且只接受伺服器已顯示、本帳號所發的訊息，機器人不可用；回應 `message:react` 也共用此額度，只接受伺服器已顯示、未收回的訊息，機器人不可用；社群管理員刪除他人訊息 `chat:message:delete` 亦共用，見第 14 條）；`POST /media/upload` 圖片 ≤ 10MB/檔、影片 ≤ 50MB/檔（`limits.uploadVideoMaxBytes`）、≤ 5 次/分鐘；機器人 `POST /api/media/upload` 另有所有機器人共用的 ≤ 5 次/分鐘額度（`limits.uploadsPerMinute`），聲音檔／PDF／文字檔 ≤ 50MB/檔（`limits.uploadFileMaxBytes`）；frame ≤ 256KB。
 6. 媒體快取上限預設 200MB（LRU）；收到的媒體只能請求已見過的訊息（`msg-<id>`），單檔上限 `limits.downloadMaxBytes`（預設 50MB），類型一律以位元組內容判斷且不供應 SVG／HTML；訊息媒體不得被瀏覽器快取。
 7. 輸入驗證：`chatId` 格式（`u／c／r／s／m` 開頭；OpenChat 為 `m`）、`text` ≤ 8000 字、`limit` ≤ 100、`packageId`／`stickerId` 限正整數、上傳媒體以內容判斷（圖片 PNG／JPEG／GIF；影片 MP4／MOV，以 `ftyp` 品牌辨識，聲稱的 Content-Type 只用來選擇大小上限；影片長度取自 `moov/mvhd`，不採用瀏覽器給的值；機器人另可上傳 M4A（`ftyp` 品牌 `M4A `，須讀得到 `moov/mvhd` 長度，送語音訊息）、MP3（ID3 或合法 Layer III frame）、PDF（`%PDF-` 加版本數字）與 UTF-8 文字（不含 NUL 等控制字元），後三者以檔案附件送出，檔名取自 percent-encoding 的 `X-File-Name`，去除控制字元與路徑分隔、≤255 字，副檔名由內容決定）。

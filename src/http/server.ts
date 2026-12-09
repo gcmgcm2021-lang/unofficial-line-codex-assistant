@@ -39,12 +39,18 @@ export function createWebServer(config: Config, webRoot: string, media: MediaSer
 
   // Behind a TLS-terminating reverse proxy or tunnel the page (and so Origin) is https while this server only sees
   // plain http, so the scheme cannot be pinned; the host part must still equal the Host the request came in under.
+  // A proxy that rewrites Host (a hosted preview link, for one) names the page's host in X-Forwarded-Host instead:
+  // that counts too. A web page cannot set either header on its WebSocket handshake, and the SameSite=Strict
+  // cookie is still required, so another site gains nothing from this.
   function sameOrigin(request: IncomingMessage): boolean {
     const { host, origin } = request.headers;
     if (!host || !origin) return false;
+    const forwarded = request.headers["x-forwarded-host"];
+    const forwardedHost = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim().toLowerCase();
     try {
       const parsed = new URL(origin);
-      return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.host === host.toLowerCase();
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+      return parsed.host === host.toLowerCase() || (!!forwardedHost && parsed.host === forwardedHost);
     } catch {
       return false;
     }

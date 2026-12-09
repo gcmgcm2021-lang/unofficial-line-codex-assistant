@@ -40,19 +40,20 @@ profile.line-scdn.net
 
 - **安裝腳本**（Install script / Setup script）：`npm ci && npm run build`。不填也可以，任務開始時 Codex 會依 AGENTS.md 執行 `sh scripts/codex-start.sh` 補齊。
 - **環境變數**不用填（進階用法見〈不想每次掃 QR〉）。
+- **HTTP Previews**：加入 `3789`，之後用來打開登入網頁。
 - 儲存並 **Publish**。
 
 少了網路這一步，安裝會在 `npm.jsr.io` 失敗，或服務啟動後連不到 LINE。
 
 ## 每次使用
 
-1. 在 Codex 用上面的環境開新任務，傳一則訊息，例如「幫我看 LINE 有什麼新訊息」。
+1. 在 Codex 用上面的環境開新任務，傳一則訊息，例如「照 AGENTS.md 幫我設定 LINE」或「幫我看 LINE 有什麼新訊息」。
 2. Codex 依 AGENTS.md 先執行 `sh scripts/codex-start.sh`：安裝、建置、在背景啟動服務（第一次約需幾分鐘）。
-3. 尚未登入時，Codex 會在回覆裡貼一個用文字畫的 QR code（尚未實測）：
-   - 在**電腦**上看這則回覆，拿手機 LINE 掃電腦螢幕。不能用手機截圖或從相簿選圖：LINE 不接受這種方式登入。
-   - QR 約 3 分鐘內有效。掃完回「掃好了」；手機要你輸入 PIN 時也回來說，Codex 會告訴你 PIN。
-   - 如果 QR 的底色是深色而掃不到，告訴 Codex，它會改產生深色底用的版本。
-   - 另一種方式：環境若提供 **HTTP Previews**，用它打開 3789 埠，就是這個服務的網頁，按「產生登入 QR code」掃描，PIN 直接顯示在網頁上（尚未實測）。
+3. 尚未登入時，Codex 會請你用網頁登入（尚未實測）：
+   - 在**電腦**上，從任務的 **HTTP Previews** 打開 **3789** 埠的連結，那是這個服務的網頁，只有你自己打得開。清單裡沒有 3789 時，編輯任務的環境設定，在 HTTP Previews 加入 `3789`，按 Apply → Apply to this chat。
+   - 按「產生登入 QR code」，用手機 LINE 掃電腦螢幕。不能用手機截圖或從相簿選圖：LINE 不接受這種方式登入。QR 約 3 分鐘內有效，過期在網頁上重按即可。
+   - 手機要你輸入 PIN 時，PIN 就顯示在那個網頁上。
+   - 登入好了回 Codex「登入好了」。HTTP Previews 不能用時，Codex 會改產生文字版 QR，要在任務紀錄裡展開那一步的輸出來掃（回覆裡的文字 QR 排版會跑掉，掃不了）。
 4. 登入後就能請 Codex 查聊天室、讀訊息、擬回覆。Codex 任務不能長時間監看新訊息；要看有沒有新訊息就問它，它會查未讀。
 
 ### 什麼時候要重新掃 QR

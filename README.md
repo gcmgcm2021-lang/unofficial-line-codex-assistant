@@ -35,11 +35,11 @@ api.line.me
 obs.line-scdn.net
 stickershop.line-scdn.net
 profile.line-scdn.net
-6. 環境變數不用填。儲存後按「Publish」發布環境。
-7. 用 line-assistant 環境開一個新任務，送出「幫我設定 LINE」。看到 Codex 開始做就好，後面我自己來。
+6. 環境變數不用填。HTTP Previews 加入 3789（之後用來打開登入網頁）。儲存後按「Publish」發布環境。
+7. 用 line-assistant 環境開一個新任務，送出「請照這個專案的 AGENTS.md 幫我設定 LINE」。看到 Codex 開始做就好，後面我自己來。
 ```
 
-**2. 登入 LINE**：Codex 會在回覆裡貼一個用文字畫的 QR 碼，用手機 LINE 掃**電腦螢幕**上的那個（截圖掃不了）。掃完回「掃好了」；要輸入 PIN 碼時，Codex 會告訴你。掃之前建議先做一次〈[安全自我檢查](#安全自我檢查)〉。
+**2. 登入 LINE**：照 Codex 說的，在電腦上從任務的 **HTTP Previews** 打開 **3789** 的網頁，按「產生登入 QR code」，用手機 LINE 掃**電腦螢幕**上的 QR 碼（截圖掃不了）；要輸入 PIN 碼時，PIN 碼就顯示在那個網頁上。登入好了回 Codex「登入好了」。掃之前建議先做一次〈[安全自我檢查](#安全自我檢查)〉。
 
 **之後要用**：到 chatgpt.com/codex 用 `line-assistant` 環境開新任務就好。每開一個新任務都要重掃一次 QR 碼。有新版時，到 GitHub 上你複製的專案按「Sync fork」。
 
