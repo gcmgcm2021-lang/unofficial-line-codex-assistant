@@ -2,98 +2,88 @@
 
 # Unofficial LINE Codex Assistant
 
-讓 Codex 幫你管理 LINE 訊息：在 OpenAI Codex 雲端任務裡查聊天室、讀訊息、擬回覆，每則都要你確認才發送。也可以在自己的電腦當 LINE 網頁客戶端使用。
+讓 Codex 幫你看 LINE 訊息、回訊息。要送出的每一則，都會先給你看過，你說好才送。
 
-> **非官方專案**，與 LINE 及 OpenAI 皆無關聯。本作品使用非官方 LINE API，可能造成帳號限制或封鎖，**建議先用次要帳號試用**。
+> **這不是 LINE 或 OpenAI 官方的東西。** 用這種方式連 LINE，帳號有可能被限制或停用，**建議先拿不重要的帳號試**。
 >
-> **測試中**：Codex 雲端的流程還沒在真正的 Codex 上完整跑過，見 [docs/codex.md](docs/codex.md) 標「尚未實測」的部分。
+> **測試中**：在真正的 Codex 上還沒從頭到尾跑過，遇到問題請回報。
 
-**快速導覽**：[用 Codex 雲端使用](#用-codex-雲端使用)｜[安全自我檢查](#安全自我檢查建議登入前做一次)｜[功能](#功能)｜[在自己的電腦執行](#在自己的電腦執行)｜[安全須知](#安全須知)｜[技術參考](docs/reference.md)｜[安全政策](SECURITY.md)
+**導覽**：[安裝](#用-codex-雲端使用)｜[架構](#運作架構)｜[自己調整](#自己調整)｜[安全](#安全自我檢查)｜[技術參考](docs/reference.md)
 
 ## 用 Codex 雲端使用
 
-不用自己的電腦，在 [chatgpt.com/codex](https://chatgpt.com/codex) 的雲端任務讓 Codex 幫你查聊天室、讀訊息、擬回覆（每則都要你確認才發送）。需要 ChatGPT 付費方案（Plus 以上）。
+**準備**：一台電腦裝 Chrome、ChatGPT 付費帳號（Plus 以上，免費版沒有 Codex 雲端任務）、裝好 [Claude in Chrome](https://claude.com/claude-in-chrome)（用來幫你點設定畫面）。沒有 GitHub 帳號沒關係，安裝時會帶你申請。
 
-1. **Fork** 這個 repo 到你的 GitHub 帳號。
-2. 在 Codex 建立環境，存放庫選你的 fork。網路：關掉「Enable all public internet access」、打開套件管理工具，在「Additional allowed domains」加入下面 10 行（要完整主機名，`npm.jsr.io` 是安裝必需的）。儲存並 Publish。
+**為什麼要複製到自己的 GitHub**：這樣你可以自己調整 Codex 的做事規則，也能自己決定什麼時候更新。原作者改了程式，要等你按「Sync fork」才會換成新版，不會被偷偷換掉。複製出來的專案是公開的，不過 LINE 登入資料和訊息不會放進去，只留在當次任務的雲端主機上。
 
-   ```
-   npm.jsr.io
-   legy.line-apps.com
-   obs.line-apps.com
-   gw.line.naver.jp
-   gf.line.naver.jp
-   access.line.me
-   api.line.me
-   obs.line-scdn.net
-   stickershop.line-scdn.net
-   profile.line-scdn.net
-   ```
-
-3. 用這個環境開新任務，傳「幫我設定 LINE」。Codex 會自己安裝、建置、啟動服務。
-4. Codex 在回覆裡貼出文字畫的 QR code 時，要在**電腦**上看，拿手機 LINE 掃電腦螢幕（LINE 不接受手機截圖或從相簿選圖登入）。掃完回「掃好了」；有 PIN 時 Codex 會告訴你。
-
-同一個任務之後不用再掃；每開新任務要重掃一次。
-
-**更新**：在 GitHub 你的 fork 頁面按 **Sync fork**，之後新開的任務就用新版。
-
-詳細說明、注意事項與進階設定見 [docs/codex.md](docs/codex.md)。
-
-## 安全自我檢查（建議登入前做一次）
-
-這個專案會碰到你的 LINE 帳號，不用只相信這份 README。開好任務、**還沒掃 QR 之前**，把下面這段傳給 Codex，請它實際查程式碼：
+**1. 安裝**：把下面這段貼給 Claude in Chrome。
 
 ```text
-在我登入 LINE 之前，請用你的工具實際檢查這個 repo，不要只引用 README 的說法：
-1. src、web、scripts、package.json 會連到哪些網址？除了 LINE 的網域與本機 127.0.0.1，有沒有把資料送到別的地方？
-2. session.json（登入資料）、訊息內容、QR 與 PIN 會不會寫進日誌、檔案、git，或傳到其他地方？
-3. 啟動腳本（scripts/codex-start.sh）與 npm 安裝過程實際會執行什麼？依賴有沒有 install 腳本？
-4. 依賴版本是否都釘選？執行 npm audit，有沒有 high 以上的漏洞？
-5. 最近的 commit 改了什麼，有沒有可疑的地方？
-列出發現的問題與證據；沒有問題的話，說明你查了哪些檔案、跑了哪些指令。
+幫我安裝 Unofficial LINE Codex Assistant。每次要按確認之前先跟我說；遇到要填 Email、密碼、驗證碼或真人驗證，就停下來讓我自己填。
+1. 打開 https://github.com 。我沒帳號就開 https://github.com/signup 讓我申請；沒登入就讓我登入。
+2. 打開 https://github.com/LightChang/unofficial-line-codex-assistant ，從 Fork 按鈕旁邊的清單看我是不是複製過了。複製過就用那個，畫面說版本比較舊的話按「Sync fork」更新；沒複製過就按「Fork」複製到我的 GitHub，名字不要改。
+3. 打開 https://chatgpt.com/codex 。叫我連結 GitHub 就照畫面做，權限選「Only select repositories」，只勾剛剛複製的 unofficial-line-codex-assistant。
+4. 到 Codex 的環境設定（Environments）。已經有 line-assistant 就直接跳到第 7 步；沒有就建立新環境（Create environment），名稱填 line-assistant，存放庫選 unofficial-line-codex-assistant。
+5. 網路設定：關掉「Enable all public internet access」，打開套件管理工具（package managers），在「Additional allowed domains」一行一個加入下面 10 個：
+npm.jsr.io
+legy.line-apps.com
+obs.line-apps.com
+gw.line.naver.jp
+gf.line.naver.jp
+access.line.me
+api.line.me
+obs.line-scdn.net
+stickershop.line-scdn.net
+profile.line-scdn.net
+6. 環境變數不用填。儲存後按「Publish」發布環境。
+7. 用 line-assistant 環境開一個新任務，送出「幫我設定 LINE」。看到 Codex 開始做就好，後面我自己來。
 ```
 
-另一層保護：照〈用 Codex 雲端使用〉設定的環境，網路只允許上面的主機與套件管理工具，大幅縮小程式能連的範圍；但這不是完全隔離：套件管理工具的預設清單也包含其他套件與程式碼託管網域。發現問題請依 [SECURITY.md](SECURITY.md) 私下回報。
+**2. 登入 LINE**：Codex 會在回覆裡貼一個用文字畫的 QR 碼，用手機 LINE 掃**電腦螢幕**上的那個（截圖掃不了）。掃完回「掃好了」；要輸入 PIN 碼時，Codex 會告訴你。掃之前建議先做一次〈[安全自我檢查](#安全自我檢查)〉。
 
-## 功能
+**之後要用**：到 chatgpt.com/codex 用 `line-assistant` 環境開新任務就好。每開一個新任務都要重掃一次 QR 碼。有新版時，到 GitHub 上你複製的專案按「Sync fork」。
 
-- **Codex 代操作**：查聊天室、讀最近訊息、查未讀、擬回覆並經你確認後發送。讀訊息不會送已讀。
-- **網頁客戶端**：QR 登入、聊天與好友清單、即時與歷史訊息、文字／圖片／影片／貼圖發送、收到的圖片／GIF／影片／語音內嵌顯示、已讀與未讀、@ 提及、回覆、回應、收回、訊息搜尋、桌面通知、手機版面、可安裝為 PWA。
-- **機器人 API**（`/api/ws`，預設關閉）與**終端機 CLI**。
+沒有 Claude in Chrome、想自己一步步設定，看[這份說明](docs/codex.md)。
 
-各功能的詳細行為與限制見[技術參考](docs/reference.md)。
+## 運作架構
 
-## 在自己的電腦執行
-
-需要 Node.js **≥ 22** 與 npm。
-
-```sh
-git clone https://github.com/<你的帳號>/unofficial-line-codex-assistant.git
-cd unofficial-line-codex-assistant
-./linejs.sh start        # Windows：.\linejs.ps1 start；前景執行，下面的指令請另開終端機；缺依賴或尚未建置時會自動補齊
+```mermaid
+flowchart LR
+    GitHub["GitHub<br/>你複製的專案"] -->|程式和規則| Task
+    subgraph Task["Codex 雲端主機"]
+        Codex["Codex"] <-->|讀訊息、發訊息| Service["LINE 連線程式"]
+    end
+    Service <-->|只連 LINE| LINE["LINE"]
 ```
 
-開啟 `http://127.0.0.1:3789`，按「產生登入 QR code」，用手機 LINE 掃描並輸入畫面上的 PIN。
+- **GitHub**：放程式，還有 Codex 的做事規則（`AGENTS.md`）。雲端主機跑的是你 GitHub 上的專案。
+- **Codex 雲端主機**：Codex 跟 LINE 連線程式裝在同一台雲端主機，Codex 讀訊息、發訊息都透過這支程式。主機只連得到 LINE，另外就是安裝時要用的網站。
+- **LINE**：程式是用你的 LINE 帳號登入，訊息一樣經過 LINE 收發。
+- Codex 讀過的訊息會送到 OpenAI 處理。不想讓 Codex 看的聊天室，就不要叫它讀。
 
-```sh
-./linejs.sh stop         # 停止服務
-./linejs.sh restart      # 重新啟動
-./linejs.sh login        # 在終端機顯示 QR code 登入（服務需已啟動）
-./linejs.sh logout       # 登出並清除本機登入資料
-./linejs.sh help         # 顯示用法
+## 自己調整
+
+想讓 Codex 換個做法，直接在任務裡講就好，像是「回覆不要加 emoji」「每次先整理哪些訊息還沒回」。叫它把規則改進 `AGENTS.md`，改好後按「Create PR」（建立 PR），打開那個網址按「Merge pull request」，之後開的新任務就會照新的做。
+
+你的專案是公開的，規則裡不要寫群組名稱、人名這類私人資料。「送出前要先給你看」這類保護你的規則也不要拿掉。
+
+## 安全自我檢查
+
+這個專案會碰到你的 LINE 帳號，別只看說明就相信。開好任務、**掃 QR 碼之前**，先把這段傳給 Codex：
+
+```text
+登入 LINE 之前，幫我實際檢查這個專案的程式，不要只看說明文件：
+1. 程式會把資料傳到哪些網站？除了 LINE 和這台主機本身，還有沒有傳去別的地方？
+2. LINE 登入資料、訊息內容、QR 碼、PIN 碼，會不會被存起來、上傳，或傳到別的地方？
+3. 每個任務開始時要跑的啟動程式（scripts/codex-start.sh），實際做了哪些事？
+4. 程式用到的外部元件，版本有沒有鎖定？有沒有已知的嚴重漏洞？
+5. 最近改了哪些地方？有沒有可疑的？
+有問題就列出來並附上證據；沒問題的話，告訴我你查了哪些檔案、做了哪些檢查。
 ```
-
-在本機的 Codex（或其他讀 AGENTS.md 的 agent）也能用 `node scripts/agent.mjs` 代操作，規則見 [AGENTS.md](AGENTS.md)。設定、機器人 API 與 CLI 見[技術參考](docs/reference.md)。
 
 ## 安全須知
 
-- `session.json`（登入資料）等同你整個 LINE 帳號的憑證：權限 `600`、不提交、不分享。
-- 啟用機器人 API 後，`config.yaml` 內含明文 Token，同樣不提交、不分享。
-- 服務預設只監聽 `127.0.0.1`。網頁沒有帳號密碼，把監聽位址改成其他位址，等於讓能連到該位址的人操作你的 LINE。
-- 雲端使用的注意事項見 [docs/codex.md](docs/codex.md)；漏洞回報方式見 [SECURITY.md](SECURITY.md)。
-
-## 開發與授權
-
-工程與安全規範見 [AGENTS.md](AGENTS.md)。
-
-本專案修改自 [LINE.js](https://github.com/JS-PACKAGE/LINE.js)，採 **Apache-2.0**，以根目錄 [LICENSE](LICENSE) 為準，修改內容見 [NOTICE](NOTICE)。使用的套件 **@evex/linejs** 與 **@evex/linejs-types** 採 **MIT**，其授權獨立於本作品，詳見[上游授權](https://github.com/evex-dev/linejs/blob/v3.5.0/LICENSE)。不發布 npm／JSR 套件。
+- LINE 登入資料就等於你的 LINE 帳號，不要給任何人。
+- 雲端主機只連得到 LINE 和安裝時要用的網站，但沒有完全隔開：那些網站裡也有其他套件和程式碼網站，Codex 本身和你在 ChatGPT 開的其他連接器也不受這個限制。
+- 「送出前要先給你看」這類規則是寫給 Codex 的；Codex 沒有能擋住特定指令的權限設定。程式本身會強制：每則訊息都要先預覽、拿到一次性確認碼才送得出去。
+- 發現問題請照[安全政策](SECURITY.md)私下通報。

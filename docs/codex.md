@@ -10,13 +10,18 @@
 
 ## 第一次設定
 
+兩種方式擇一：
+
+- **Claude in Chrome 一次做完（建議，不會用 GitHub 也可以）**：把 [README〈用 Codex 雲端使用〉](../README.md#用-codex-雲端使用)裡的指令貼給擴充功能。它會帶你註冊或登入 GitHub、fork、連結 GitHub、建立下面的環境，最後開好新任務並傳出「幫我設定 LINE」。需要輸入 Email、密碼、驗證碼時它會停下來讓你自己填。
+- **自己設定**：照下面兩步。
+
 ### 1. Fork 這個 repo
 
 在 GitHub 按 **Fork**，複製一份到你自己的帳號。登入資料不會進 repo（`session.json` 列在 `.gitignore`）。
 
 ### 2. 建立 Codex 環境
 
-在 Codex 建立新環境（Create environment），存放庫選你的 fork（找不到時依畫面提示授權 ChatGPT 的 GitHub 連接）：
+在 Codex 建立新環境（Create environment），名稱自訂（例如 `line-assistant`），存放庫選你的 fork。找不到時依畫面提示連結 GitHub，授權時選「Only select repositories」，只勾這個 fork 就好，不用授權全部存放庫。
 
 - **網路**：關掉 **Enable all public internet access**，打開套件管理工具（package managers），在 **Additional allowed domains** 加入下面 10 行。Codex 要完整主機名，`*.` 萬用字元不適用；`npm.jsr.io` 是安裝必需的（有 4 個套件從那裡下載，套件管理工具的預設清單沒有它）。
 

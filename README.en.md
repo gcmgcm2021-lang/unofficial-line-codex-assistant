@@ -2,98 +2,88 @@
 
 # Unofficial LINE Codex Assistant
 
-Let Codex manage your LINE messages: in an OpenAI Codex cloud task it finds chats, reads messages, and drafts replies, and every message is sent only after you confirm it. It can also run on your own computer as a LINE web client.
+Let Codex read and answer your LINE messages for you. Every message it wants to send is shown to you first, and goes out only after you say yes.
 
-> **Unofficial project**, not affiliated with LINE or OpenAI. It uses unofficial LINE APIs and may cause account restrictions or bans; **try it with a secondary account first**.
+> **This is not an official LINE or OpenAI product.** Connecting to LINE this way may get your account restricted or suspended, so **try it with an account you don't mind losing first**.
 >
-> **In testing**: the Codex cloud flow has not yet been run end to end on real Codex; see the parts of [docs/codex.md](docs/codex.md) marked 「尚未實測」 (not yet tested).
+> **In testing**: it hasn't been run end to end on real Codex yet. Please report any problems.
 
-**Quick navigation**: [Using it from Codex cloud](#using-it-from-codex-cloud)｜[Security self-check](#security-self-check-recommended-before-logging-in)｜[Features](#features)｜[Running on your own computer](#running-on-your-own-computer)｜[Security notes](#security-notes)｜[Technical reference](docs/reference.en.md)｜[Security policy](SECURITY.md)
+**Jump to**: [Install](#using-it-from-codex-cloud)｜[How it works](#how-it-works)｜[Make it your own](#make-it-your-own)｜[Safety](#safety-check)｜[Technical reference](docs/reference.en.md)
 
 ## Using it from Codex cloud
 
-No computer of your own needed: in a cloud task on [chatgpt.com/codex](https://chatgpt.com/codex), Codex finds chats, reads messages, and drafts replies for you (every message is sent only after you confirm it). Requires a paid ChatGPT plan (Plus or higher).
+**You need**: a computer with Chrome, a paid ChatGPT account (Plus or higher; the free plan has no Codex cloud tasks), and [Claude in Chrome](https://claude.com/claude-in-chrome) installed (it clicks through the setup screens for you). No GitHub account yet? No problem: you'll be walked through signing up.
 
-1. **Fork** this repo to your GitHub account.
-2. Create a Codex environment with your fork as the repository. Network: turn off "Enable all public internet access", turn on package managers, and add these 10 lines under "Additional allowed domains" (exact hostnames; `npm.jsr.io` is required for installing). Save and Publish.
+**Why copy it to your own GitHub**: so you can change how Codex works for you, and decide for yourself when to update. When the author changes the code, nothing changes on your side until you click "Sync fork", so nothing gets swapped out behind your back. Your copy is public, but your LINE login and messages never go into it; they stay only on the cloud computer for that task.
 
-   ```
-   npm.jsr.io
-   legy.line-apps.com
-   obs.line-apps.com
-   gw.line.naver.jp
-   gf.line.naver.jp
-   access.line.me
-   api.line.me
-   obs.line-scdn.net
-   stickershop.line-scdn.net
-   profile.line-scdn.net
-   ```
-
-3. Start a new task in that environment and send "Set up LINE for me". Codex installs, builds, and starts the service itself.
-4. When Codex pastes a QR code drawn in text into its reply, view it on a **computer** and scan the screen with LINE on your phone (LINE does not accept a phone screenshot or an image picked from the album for login). Reply "scanned" when done; if a PIN is needed, Codex tells you.
-
-You do not need to scan again within the same task; each new task needs one scan.
-
-**Updating**: click **Sync fork** on your fork's GitHub page; new tasks use the new version.
-
-Details, caveats, and advanced settings: [docs/codex.md](docs/codex.md) (Traditional Chinese).
-
-## Security self-check (recommended before logging in)
-
-This project touches your LINE account, so do not rely on this README alone. After the task starts and **before you scan the QR code**, send this to Codex so it inspects the code itself:
+**1. Install**: paste this into Claude in Chrome.
 
 ```text
-Before I log in to LINE, use your tools to actually inspect this repo instead of quoting the README:
-1. Which URLs do src, web, scripts and package.json connect to? Apart from LINE's domains and local 127.0.0.1, is any data sent anywhere else?
-2. Can session.json (the login data), message contents, the QR code or the PIN end up in logs, files, git, or anywhere else?
-3. What do the start script (scripts/codex-start.sh) and the npm install actually run? Do any dependencies have install scripts?
-4. Are all dependency versions pinned? Run npm audit: any high or critical vulnerabilities?
-5. What did the recent commits change, and is anything suspicious?
-List any problems with evidence; if there are none, say which files you checked and which commands you ran.
+Please install Unofficial LINE Codex Assistant for me. Tell me before every click that confirms something. Whenever an email, password, verification code, or "are you human" check comes up, stop and let me fill it in myself.
+1. Open https://github.com. If I have no account, open https://github.com/signup and let me sign up; if I'm not signed in, let me sign in.
+2. Open https://github.com/LightChang/unofficial-line-codex-assistant and check the list next to the Fork button to see whether I've already copied it. If I have, use that copy, and if the page says it's behind, click "Sync fork" to update it. If I haven't, click "Fork" to copy it to my GitHub, keeping the same name.
+3. Open https://chatgpt.com/codex. If it asks me to connect GitHub, follow the screen; for access, choose "Only select repositories" and tick only the unofficial-line-codex-assistant I just copied.
+4. Go to Codex's environment settings (Environments). If there's already a line-assistant environment, skip to step 7. Otherwise create one (Create environment), name it line-assistant, and pick unofficial-line-codex-assistant as the repository.
+5. Network: turn off "Enable all public internet access", turn on package managers, and add these 10 lines under "Additional allowed domains", one per line:
+npm.jsr.io
+legy.line-apps.com
+obs.line-apps.com
+gw.line.naver.jp
+gf.line.naver.jp
+access.line.me
+api.line.me
+obs.line-scdn.net
+stickershop.line-scdn.net
+profile.line-scdn.net
+6. Leave environment variables empty. Save, then click "Publish" to publish the environment.
+7. Start a new task with the line-assistant environment and send "Set up LINE for me". Once Codex starts working you're done; I'll take it from there.
 ```
 
-A second layer of protection: an environment set up as in "Using it from Codex cloud" only allows the hosts above and package managers, which greatly narrows where code can connect. It is not full isolation: the package-manager defaults also include other package and code-hosting domains. Report problems privately as described in [SECURITY.md](SECURITY.md).
+**2. Log in to LINE**: Codex pastes a QR code drawn in text into its reply. Scan the one on your **computer screen** with LINE on your phone (a screenshot won't work). Reply "scanned" when done; if a PIN is needed, Codex tells you. We suggest doing the [safety check](#safety-check) before you scan.
 
-## Features
+**After that**: start a new task at chatgpt.com/codex with the `line-assistant` environment. Each new task needs one QR scan. When there's a new version, click "Sync fork" on the copy in your GitHub.
 
-- **Codex as your operator**: find chats, read recent messages, check unread chats, and draft replies that are sent only after you confirm. Reading never sends read receipts.
-- **Web client**: QR login, chat and friend lists, live and historical messages, sending text/images/videos/stickers, inline display of received images/GIFs/videos/voice messages, read and unread status, @mentions, replies, reactions, unsending, message search, desktop notifications, a mobile layout, and PWA installation.
-- **Bot API** (`/api/ws`, off by default) and a **terminal CLI**.
+No Claude in Chrome, or want to set it up step by step yourself? See [this guide](docs/codex.md) (in Chinese).
 
-See the [technical reference](docs/reference.en.md) for detailed behavior and limits.
+## How it works
 
-## Running on your own computer
-
-Requires Node.js **≥ 22** and npm.
-
-```sh
-git clone https://github.com/<your-account>/unofficial-line-codex-assistant.git
-cd unofficial-line-codex-assistant
-./linejs.sh start        # Windows: .\linejs.ps1 start; runs in the foreground, so use another terminal for the commands below; installs and builds automatically when needed
+```mermaid
+flowchart LR
+    GitHub["GitHub<br/>your copy"] -->|code and rules| Task
+    subgraph Task["Codex cloud computer"]
+        Codex["Codex"] <-->|read and send messages| Service["LINE connector"]
+    end
+    Service <-->|LINE only| LINE["LINE"]
 ```
 
-Open `http://127.0.0.1:3789`, click 「產生登入 QR code」 (Generate login QR code), scan it with LINE on your phone, and enter the PIN shown on the page.
+- **GitHub** holds the code and the rules Codex follows (`AGENTS.md`). The cloud computer runs the copy in your GitHub.
+- **Codex cloud computer**: Codex and the LINE connector run on the same cloud computer, and Codex reads and sends messages through the connector. Apart from the sites needed for installing, it can only reach LINE.
+- **LINE**: the connector logs in with your LINE account, and messages go through LINE as usual.
+- Messages Codex reads are sent to OpenAI for processing. If there's a chat you don't want Codex to see, don't ask it to read that one.
 
-```sh
-./linejs.sh stop         # stop the service
-./linejs.sh restart      # restart
-./linejs.sh login        # log in with a QR code shown in the terminal (service must be running)
-./linejs.sh logout       # log out and delete local login data
-./linejs.sh help         # show usage
+## Make it your own
+
+To change how Codex does things, just tell it in the task, for example "no emoji in replies" or "start by listing messages I haven't answered". Ask it to put the rule into `AGENTS.md`, click "Create PR", open the link, and click "Merge pull request"; new tasks from then on follow the new way.
+
+Your copy is public, so don't put group names, people's names, or other private details in the rules. And don't remove rules that protect you, such as "show me every message before sending".
+
+## Safety check
+
+This project touches your LINE account, so don't just take the instructions' word for it. Once the task is open and **before you scan the QR code**, send this to Codex:
+
+```text
+Before I log in to LINE, check this project's code for real, not just its instructions:
+1. Which websites does it send data to? Apart from LINE and this computer itself, does anything go anywhere else?
+2. Could my LINE login, my messages, the QR code, or the PIN be saved, uploaded, or sent anywhere else?
+3. What does the start program run at the beginning of every task (scripts/codex-start.sh) actually do?
+4. Are the outside components it uses pinned to fixed versions? Do any have known serious security holes?
+5. What changed recently? Anything suspicious?
+If you find problems, list them with evidence. If not, tell me which files you checked and what checks you ran.
 ```
 
-Codex (or another agent that reads AGENTS.md) on your computer can also operate LINE through `node scripts/agent.mjs`; see [AGENTS.md](AGENTS.md) (in Chinese) for the rules. Configuration, the bot API, and the CLI are covered in the [technical reference](docs/reference.en.md).
+## Safety notes
 
-## Security notes
-
-- `session.json` (login data) is a credential for your entire LINE account: keep it at mode `600`, never commit or share it.
-- Once the bot API is enabled, `config.yaml` contains a plaintext token; never commit or share it either.
-- The service listens only on `127.0.0.1` by default. The web interface has no password, so changing the listen address lets anyone who can reach it operate your LINE account.
-- See [docs/codex.md](docs/codex.md) (in Chinese) for cloud caveats and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
-
-## Development and licensing
-
-See [AGENTS.md](AGENTS.md) (in Chinese) for engineering and security rules.
-
-This project is a modified version of [LINE.js](https://github.com/JS-PACKAGE/LINE.js), licensed under **Apache-2.0** as specified by the root [LICENSE](LICENSE); see [NOTICE](NOTICE) for the changes. The packages **@evex/linejs** and **@evex/linejs-types** are licensed under **MIT**, independently of this work; see the [upstream license](https://github.com/evex-dev/linejs/blob/v3.5.0/LICENSE). No npm/JSR package is published.
+- Your LINE login is as good as your LINE account itself. Never give it to anyone.
+- The cloud computer can only reach LINE and the sites needed for installing, but it isn't completely sealed off: those sites include other package and code-hosting sites, and Codex itself and any other connectors you turned on in ChatGPT aren't limited by this.
+- Rules like "show me every message before sending" are instructions to Codex; Codex has no permission setting that blocks particular commands. What the program itself enforces: every message needs a preview and a one-time confirmation code before it can be sent.
+- If you find a problem, please report it privately as described in the [security policy](SECURITY.md).

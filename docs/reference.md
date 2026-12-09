@@ -314,3 +314,7 @@ npm audit
 以上同樣在 GitHub Actions（`.github/workflows/ci.yml`）於每次 push／PR 時以乾淨安裝自動執行（Node 22：`npm ci --include=dev`、typecheck、test、`npm audit --audit-level=high`）。
 
 測試使用 `node --test` 與 Mock Provider；Mock 不代替真實 LINE 驗收。以真實帳號驗證時，請用次要帳號。
+
+## 授權
+
+本專案修改自 [LINE.js](https://github.com/JS-PACKAGE/LINE.js)，採 **Apache-2.0**，以根目錄 [LICENSE](../LICENSE) 為準，修改內容見 [NOTICE](../NOTICE)。使用的套件 **@evex/linejs** 與 **@evex/linejs-types** 採 **MIT**，其授權獨立於本作品，詳見[上游授權](https://github.com/evex-dev/linejs/blob/v3.5.0/LICENSE)。不發布 npm／JSR 套件。

@@ -314,3 +314,7 @@ npm audit
 The same checks run automatically in GitHub Actions (`.github/workflows/ci.yml`) on every push and pull request from a clean install (Node 22: `npm ci --include=dev`, typecheck, test, `npm audit --audit-level=high`).
 
 Tests use `node --test` and a Mock Provider; mocks do not replace real LINE acceptance. Use a secondary account when verifying with a real account.
+
+## Licensing
+
+This project is a modified version of [LINE.js](https://github.com/JS-PACKAGE/LINE.js), licensed under **Apache-2.0** as specified by the root [LICENSE](../LICENSE); see [NOTICE](../NOTICE) for the changes. The packages **@evex/linejs** and **@evex/linejs-types** are licensed under **MIT**, independently of this work; see the [upstream license](https://github.com/evex-dev/linejs/blob/v3.5.0/LICENSE). No npm/JSR package is published.
